@@ -1,0 +1,650 @@
+"""Testa a pagina de verdade num Chrome sem tela (Playwright), contra o servidor real.
+Uso: python3 test_ui.py [pasta-para-capturas]   Saida 0 = tudo passou."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, AQUI)
+import test_app as T  # noqa: E402  (reaproveita o Srv e as imagens)
+
+T.PORTA = 18781
+URL = "http://127.0.0.1:%d/" % T.PORTA
+CAPT = sys.argv[1] if len(sys.argv) > 1 else None
+falhas = []
+
+
+def ok(cond, msg):
+    if not cond:
+        falhas.append(msg)
+        print("   FALHOU:", msg, flush=True)
+
+
+def espera(pg, expr, t=10):
+    """Espera uma condicao da pagina sem eval (a CSP da pagina proibe): consulta com evaluate."""
+    fim = time.time() + t
+    while time.time() < fim:
+        if pg.evaluate(expr):
+            return
+        time.sleep(0.05)
+    raise AssertionError("tempo esgotado esperando: " + expr)
+
+
+def api(s, metodo, caminho, corpo=None, **kw):
+    return s.req(metodo, caminho, corpo, **kw)
+
+
+def semente(s):
+    mk = lambda **k: api(s, "POST", "/api/midias", k)[1]
+    api(s, "POST", "/api/plataformas", {"nome": "PC"})
+    return {
+        "A": mk(tipo="filme", titulo="Duna", status="terminado", inicio="2026-12-05", fim="2026-12-07", minutos=155, criador="Villeneuve"),
+        "B": mk(tipo="jogo", titulo="Hades", status="andamento", inicio="2026-11-20", minutos=600, plataforma="PC"),
+        "C": mk(tipo="livro", titulo="Neuromancer", status="terminado", inicio="2026-11-02", fim="2026-11-25", kavita=400, paginas=300, criador="Gibson"),
+        "D": mk(tipo="album", titulo="Kind of Blue", status="terminado", inicio="2026-12-07", fim="2026-12-07", minutos=46, criador="Miles Davis"),
+        "E": mk(tipo="podcast", titulo="Hardcore History", status="abandonado", inicio="2026-10-10", fim="2026-10-30", tamanho="XXG"),
+        "F": mk(tipo="serie", titulo="Dark", status="fila", temporada=2, minutos=480),
+        "G": mk(tipo="audiolivro", titulo="Duna (áudio)", status="pausado", inicio="2026-12-01", minutos=1200),
+    }
+
+
+def main():
+    img = T.imagens()
+    pasta_img = tempfile.mkdtemp()
+    for ext, b in img.items():
+        open(os.path.join(pasta_img, "foto." + ext), "wb").write(b)
+    # uma foto grande de verdade (3000x4500) para ver se a pagina reduz antes de enviar
+    grande = os.path.join(pasta_img, "grande.png")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=3000x4500", "-frames:v", "1", grande], check=True)
+    data = tempfile.mkdtemp(prefix="midias-ui-")
+    s = T.Srv(data).start()
+    erros_console = []
+    try:
+        with sync_playwright() as pw:
+            nav = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+            ctx = nav.new_context(viewport={"width": 390, "height": 844}, locale="pt-BR", timezone_id="America/Bahia")
+            pg = ctx.new_page()
+            pg.clock.set_fixed_time("2026-12-07T10:00:00-03:00")
+            pg.on("console", lambda m: erros_console.append(m.text) if m.type == "error" else None)
+            pg.on("pageerror", lambda e: erros_console.append("pageerror: %s" % e))
+            DLG = {"texto": None}   # resposta do prompt() do navegador (renomear plataforma)
+            pg.on("dialog", lambda d: d.accept(DLG["texto"]) if (d.type == "prompt" and DLG["texto"] is not None) else d.accept())
+
+            def sem_erros(nome):
+                ok(not erros_console, "%s: erros no console: %s" % (nome, erros_console))
+                erros_console.clear()
+
+            def sem_rolagem(nome):
+                w = pg.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+                ok(w[0] <= w[1], "%s: rolagem horizontal na pagina (%s)" % (nome, w))
+
+            def cap(nome):
+                if CAPT:
+                    pg.screenshot(path=os.path.join(CAPT, nome + ".png"), full_page=nome in ("registro", "resumo"))
+
+            # ---- vazio
+            pg.goto(URL)
+            pg.wait_for_selector(".vazio")
+            ok("Nada por aqui ainda" in pg.inner_text("#lista"), "mensagem de lista vazia")
+            sem_erros("vazio")
+
+            # ---- novo filme pela tela
+            pg.click("#novo")
+            ok(pg.is_visible("#dlg") and pg.input_value("#ftipo") == "filme", "abre o formulario com filme")
+            ok(not pg.is_visible("#ftemp") and pg.is_visible("#fpla") and pg.is_visible("#fano") and not pg.is_visible("#fpag") and pg.is_visible("#fh"), "campos de filme (plataforma e ano em todos os tipos)")
+            ok(pg.inner_text("#fcrl") == "Direção", "rotulo do criador em filme: %s" % pg.inner_text("#fcrl"))
+            pg.fill("#ftit", "Dúna")
+            pg.fill("#fcri", "Denis Villeneuve")
+            pg.fill("#fh", "2")
+            pg.fill("#fm", "35")
+            ok(pg.input_value("#ftam") == "XG" and "Pela régua" in pg.inner_text("#dica"), "tamanho automatico XG (2h35): %s / %s" % (pg.input_value("#ftam"), pg.inner_text("#dica")))
+            pg.select_option("#fst", "andamento")
+            ok(pg.input_value("#fini") == "2026-12-07" and pg.input_value("#ffim") == "", "andamento preenche o inicio com hoje: %s" % pg.input_value("#fini"))
+            ok(pg.inner_text("#fst option:checked") == "Assistindo", "rotulo de status em filme")
+            pg.select_option("#fst", "terminado")
+            ok(pg.input_value("#ffim") == "2026-12-07", "terminado preenche o fim com hoje")
+            pg.fill("#fini", "2026-12-05")
+            ok(pg.is_visible("#fnota") and pg.input_value("#fnota") == "", "nota comeca vazia")
+            opn = pg.eval_on_selector_all("#fnota option", "els => els.map(e => e.textContent)")
+            ok(opn == ["Sem nota"] + [str(i) for i in range(1, 11)], "opcoes da nota de 1 a 10: %s" % opn)
+            ok("Nota" in pg.inner_text("#dlg") and "Observações" in pg.inner_text("#dlg") and "Notas" not in pg.inner_text("#dlg"), "rotulos: Nota e Observações")
+            ok(pg.is_visible("#frev") and pg.input_value("#frev") == "0" and "É a primeira vez?" in pg.inner_text("#dlg"), "primeira vez: comeca como experiencia nova")
+            opr = pg.eval_on_selector_all("#frev option", "els => els.map(e => e.textContent)")
+            ok(opr == ["Sim, experiência nova", "Não, já consumi antes"], "opcoes do ja consumi antes: %s" % opr)
+            larg = pg.evaluate("[document.querySelector('#fnota').getBoundingClientRect().width, document.querySelector('#fst').getBoundingClientRect().width]")
+            ok(larg[0] >= 70 and larg[1] >= 70, "nota e status cabem lado a lado no celular (larguras %s)" % larg)
+            pg.select_option("#fnota", "9")
+            pg.set_input_files("#ffoto", os.path.join(pasta_img, "foto.jpg"))
+            espera(pg, "!document.querySelector('#fprev').hidden")
+            ok(pg.is_visible("#frem"), "botao de tirar foto aparece")
+            cap("form-novo")
+            sem_rolagem("form aberto")
+            pg.click("#fsalvar")
+            pg.wait_for_selector(".it")
+            ok(not pg.is_visible("#dlg"), "fecha o formulario ao salvar")
+            it = pg.locator(".it").first
+            ok("Dúna" in it.inner_text() and "XG" in it.inner_text() and "Terminado" in it.inner_text() and "05/12/2026 → 07/12/2026" in it.inner_text() and "2h35" in it.inner_text() and "Denis Villeneuve" in it.inner_text(), "linha do item: %r" % it.inner_text())
+            ok("★ 9" in it.inner_text() and it.locator(".nota").count() == 1, "nota aparece na lista: %r" % it.inner_text())
+            ok(pg.evaluate("[...document.querySelectorAll('.it .m')].every(m => [...m.childNodes].every(n => n.nodeType === 1))"), "a linha do item nao tem texto solto (um 0 de item nao marcado): %r" % pg.locator(".it .m").first.inner_html())
+            espera(pg, "document.querySelector('.it img') && document.querySelector('.it img').naturalWidth > 0")
+            lista = api(s, "GET", "/api/midias")[1]["itens"]
+            ok(len(lista) == 1 and lista[0]["foto"] and lista[0]["tamanho"] == "XG" and lista[0]["minutos"] == 155 and lista[0]["nota"] == 9, "gravou no servidor: %s" % lista)
+            ok(lista[0]["revisto"] == 0 and "De novo" not in it.inner_text() and it.locator(".pill:has-text('De novo')").count() == 0, "item novo nao vem marcado como ja consumido: %r" % it.inner_text())
+            sem_erros("criar filme")
+
+            # ---- editar: tamanho manual, dica "Usar", trocar tipo
+            pg.click(".it")
+            ok(pg.input_value("#ftit") == "Dúna" and pg.input_value("#fh") == "2" and pg.input_value("#fm") == "35" and pg.input_value("#fst") == "terminado" and pg.is_visible("#fexc") and pg.inner_text("#fhd") == "Editar" and pg.input_value("#fnota") == "9", "formulario preenchido para editar (nota %s)" % pg.input_value("#fnota"))
+            ok(pg.is_visible("#fprev"), "mostra a foto atual")
+            pg.select_option("#ftam", "P")
+            ok("A régua diz XG" in pg.inner_text("#dica"), "dica quando manual difere: %s" % pg.inner_text("#dica"))
+            pg.fill("#fm", "40")
+            ok(pg.input_value("#ftam") == "P", "tamanho manual nao muda sozinho")
+            pg.click("#dica .lk")
+            ok(pg.input_value("#ftam") == "XG" and "Pela régua" in pg.inner_text("#dica"), "Usar XG")
+            pg.select_option("#ftam", "")
+            ok(pg.input_value("#ftam") == "XG", "Automatico volta para a sugestao")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            ok(api(s, "GET", "/api/midias")[1]["itens"][0]["minutos"] == 160, "edicao gravada")
+            ok(api(s, "GET", "/api/midias")[1]["itens"][0]["nota"] == 9, "editar sem mexer na nota mantem a nota")
+            ok(api(s, "GET", "/api/midias")[1]["itens"][0]["revisto"] == 0, "editar sem mexer mantem o ja consumi antes")
+            ok(api(s, "GET", "/api/midias")[1]["itens"][0]["foto"] == lista[0]["foto"], "editar sem mexer na foto mantem a foto")
+            # tirar a foto
+            pg.click(".it")
+            pg.click("#frem")
+            ok(not pg.is_visible("#fprev"), "tirar foto esconde a previa")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            ok(api(s, "GET", "/api/midias")[1]["itens"][0]["foto"] is None, "foto removida no servidor")
+            ok(os.listdir(os.path.join(data, "fotos")) == [], "arquivo da foto removido")
+            sem_erros("editar")
+
+            # ---- erro do servidor aparece no formulario e nao fecha
+            pg.click(".it")
+            pg.fill("#fini", "2026-12-07")
+            pg.fill("#ffim", "2026-12-01")
+            pg.click("#fsalvar")
+            espera(pg, "document.querySelector('#ferr').textContent.length > 0")
+            ok("antes da data de inicio" in pg.inner_text("#ferr") and pg.is_visible("#dlg"), "erro do servidor na tela: %s" % pg.inner_text("#ferr"))
+            ok(not pg.is_disabled("#fsalvar"), "botao Salvar volta a funcionar apos erro")
+            erros_console.clear()  # o 400 esperado aparece no console
+            pg.click("#fcanc")
+            ok(not pg.is_visible("#dlg"), "cancelar fecha")
+            ok(api(s, "GET", "/api/midias")[1]["itens"][0]["fim"] == "2026-12-07", "cancelar nao gravou")
+
+            # ---- foto grande e reduzida antes de enviar; png vira jpeg
+            pg.click(".it")
+            pg.set_input_files("#ffoto", grande)
+            espera(pg, "!document.querySelector('#fprev').hidden")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            f = api(s, "GET", "/api/midias")[1]["itens"][0]["foto"]
+            b = api(s, "GET", "/foto/" + f, bruto=True)[1]
+            ok(f.endswith(".jpg") and len(b) < 400000, "foto grande foi reduzida e virou jpg: %s %d bytes" % (f, len(b)))
+            dim = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", "-"], input=b, capture_output=True).stdout.decode().strip()
+            w, h = [int(x) for x in dim.split("x")]
+            ok(max(w, h) == 720 and abs(w / h - 2 / 3) < 0.01, "dimensao da foto reduzida: %s" % dim)
+            # arquivo que nao e imagem
+            pg.click(".it")
+            txt = os.path.join(pasta_img, "nao-e-imagem.txt")
+            open(txt, "w").write("oi")
+            pg.set_input_files("#ffoto", txt)
+            espera(pg, "document.querySelector('#ferr').textContent.length > 0")
+            ok("imagem" in pg.inner_text("#ferr"), "recusa arquivo que nao e imagem: %s" % pg.inner_text("#ferr"))
+            pg.click("#fcanc")
+            sem_erros("fotos")
+
+            # ---- excluir pela tela
+            pg.click(".it")
+            pg.click("#fexc")
+            pg.wait_for_selector(".vazio")
+            ok(api(s, "GET", "/api/midias")[1]["itens"] == [] and os.listdir(os.path.join(data, "fotos")) == [], "excluir apaga item e foto")
+
+            # ---- XSS: titulo com HTML vira texto
+            xss = "<img src=x onerror=window.__xss=1><b>negrito</b>"
+            pg.click("#novo")
+            pg.fill("#ftit", xss)
+            pg.fill("#fcri", "<script>window.__xss=2</script>")
+            pg.fill("#fnot", "<svg onload=window.__xss=3>")
+            pg.click("#fsalvar")
+            pg.wait_for_selector(".it")
+            ok(pg.evaluate("window.__xss") is None, "HTML do titulo executou codigo")
+            ok(pg.inner_text(".it .t") == xss and pg.locator(".it .t b").count() == 0, "titulo aparece como texto: %r" % pg.inner_text(".it .t"))
+            pg.click(".it")
+            ok(pg.input_value("#fnot") == "<svg onload=window.__xss=3>", "notas voltam como texto")
+            pg.click("#fexc")
+            pg.wait_for_selector(".vazio")
+            sem_erros("xss")
+
+            # ---- formulario por tipo
+            pg.click("#novo")
+            pg.select_option("#ftipo", "serie")
+            ok(pg.is_visible("#ftemp") and pg.is_visible("#fh") and not pg.is_visible("#fpag") and pg.is_visible("#fpla") and pg.is_visible("#fano"), "campos de serie")
+            ok(pg.inner_text("#fcrl") == "Criação", "criador de serie")
+            pg.select_option("#ftipo", "jogo")
+            ok(pg.is_visible("#fpla") and not pg.is_visible("#ftemp") and pg.inner_text("#fcrl") == "Estúdio", "campos de jogo")
+            ok(pg.inner_text("#fst option[value=andamento]") == "Jogando", "status do jogo")
+            pg.select_option("#ftipo", "album")
+            ok(pg.inner_text("#fst option[value=andamento]") == "Ouvindo" and pg.inner_text("#fcrl") == "Artista", "album")
+            pg.select_option("#ftipo", "livro")
+            ok(pg.is_visible("#fpag") and pg.is_visible("#fkh") and not pg.is_visible("#fh") and pg.inner_text("#fst option[value=andamento]") == "Lendo", "campos de livro")
+            pg.fill("#fpag", "900")
+            ok(pg.input_value("#ftam") == "XG", "livro por paginas 900 = XG")
+            pg.fill("#fkh", "1")
+            pg.fill("#fkm", "0")
+            ok(pg.input_value("#ftam") == "XP", "Kavita 1h manda sobre as paginas: %s" % pg.input_value("#ftam"))
+            pg.select_option("#ftipo", "audiolivro")
+            ok(pg.inner_text("#fst option[value=andamento]") == "Ouvindo" and pg.is_visible("#fh"), "audiolivro")
+            pg.select_option("#ftipo", "podcast")
+            ok("Podcast não tem régua" in pg.inner_text("#dica"), "podcast: %s" % pg.inner_text("#dica"))
+            pg.fill("#fh", "3")
+            ok(pg.input_value("#ftam") == "", "podcast nao sugere tamanho")
+            pg.select_option("#ftam", "G")
+            pg.fill("#ftit", "Podcast X")
+            pg.click("#fsalvar")
+            pg.wait_for_selector(".it")
+            p = api(s, "GET", "/api/midias")[1]["itens"][-1]
+            ok(p["tipo"] == "podcast" and p["tamanho"] == "G" and p["minutos"] == 180, "podcast salvo com tamanho manual: %s" % p)
+            pg.click(".it")
+            ok(pg.input_value("#ftam") == "G", "tamanho manual do podcast volta ao editar")
+            pg.click("#fexc")
+            pg.wait_for_selector(".vazio")
+            sem_erros("tipos")
+
+            # ---- regua da pagina conferida contra a tabela do Igor, ponto a ponto
+            exp = {"filme": [60, 90, 120, 150, 180], "serie": [120, 300, 540, 840, 1320], "jogo": [120, 360, 900, 2400, 6000],
+                   "album": [20, 35, 55, 90, 210], "audiolivro": [180, 360, 720, 1080, 1800]}
+            for tipo, casos in T.ORACULO.items():
+                for v, esp in casos:
+                    got = pg.evaluate("calc(%s,%d,0,0)" % (json.dumps(tipo), v))
+                    ok(got == esp, "calc de %s %d min na pagina: %s (esperava %s)" % (tipo, v, got, esp))
+            for v, esp in T.KAVITA:
+                ok(pg.evaluate("calc('livro',0,0,%d)" % v) == esp, "kavita %d na pagina" % v)
+            for v, esp in T.PAGINAS:
+                ok(pg.evaluate("calc('livro',0,%d,0)" % v) == esp, "paginas %d na pagina" % v)
+            ok(pg.evaluate("calc('livro',0,900,60)") == "XP" and pg.evaluate("calc('podcast',500,0,0)") is None and pg.evaluate("calc('filme',0,0,0)") is None, "casos especiais do calc")
+
+            # ---- dados de exemplo para filtros, resumo e calendario
+            ids = semente(s)
+            pg.reload()
+            pg.wait_for_selector(".it")
+            ok(pg.locator(".it").count() == 7 and "7 itens" in pg.inner_text("#cont"), "7 itens na lista: %s" % pg.inner_text("#cont"))
+            titulos = pg.locator(".it .t").all_inner_texts()
+            ok(titulos == ["Kind of Blue", "Duna", "Duna (áudio)", "Neuromancer", "Hades", "Hardcore History", "Dark · T2"], "ordem 'ultima atividade' (sem data vai para o fim): %s" % titulos)
+            pg.click("#chips button:has-text('Jogos')")
+            ok(pg.locator(".it").count() == 1 and "Hades" in pg.inner_text("#lista") and "PC" in pg.inner_text("#lista") and "Jogando" in pg.inner_text("#lista"), "filtro por tipo")
+            pg.click("#chips button:has-text('Todos')")
+            pg.select_option("#fs", "fila")
+            ok(pg.locator(".it").count() == 1 and "Dark" in pg.inner_text("#lista") and "Na fila" in pg.inner_text("#lista"), "filtro por status")
+            pg.select_option("#fs", "")
+            pg.fill("#q", "DÚNA")
+            ok(pg.locator(".it").count() == 2, "busca sem acento e sem maiuscula: %d" % pg.locator(".it").count())
+            pg.fill("#q", "gibson")
+            ok(pg.locator(".it").count() == 1 and "Neuromancer" in pg.inner_text("#lista"), "busca pelo criador")
+            pg.fill("#q", "zzzz")
+            ok("Nada com esse filtro" in pg.inner_text("#lista") and "0 itens" in pg.inner_text("#cont"), "busca sem resultado")
+            pg.fill("#q", "")
+            pg.select_option("#fo", "tit")
+            titulos = pg.locator(".it .t").all_inner_texts()
+            ok(titulos == sorted(titulos, key=lambda x: x.lower().replace("ú", "u")) or titulos[0] == "Dark · T2", "ordem por titulo: %s" % titulos)
+            pg.select_option("#fo", "tam")
+            ok("XXG" in pg.locator(".it").first.inner_text(), "ordem por tamanho: o maior primeiro")
+            pg.select_option("#fo", "rec")
+            ok("Dark · T2" in pg.inner_text(".it:last-child") and "480" not in pg.inner_text(".it:last-child"), "serie com temporada")
+            livro = pg.locator(".it", has_text="Neuromancer").inner_text()
+            ok("6h40 no Kavita" in livro and "300 págs" in livro and "G" in livro, "linha do livro: %r" % livro)
+            sem_rolagem("registro com itens")
+            cap("registro")
+
+            # ---- resumo
+            pg.click("#tb2")
+            ok(pg.is_visible("#s2") and not pg.is_visible("#s1"), "abre o resumo")
+            ok(pg.input_value("#de") == "2026-12-01" and pg.input_value("#ate") == "2026-12-31", "periodo padrao e este mes: %s %s" % (pg.input_value("#de"), pg.input_value("#ate")))
+            ok((pg.inner_text("#n1"), pg.inner_text("#n2"), pg.inner_text("#n3")) == ("2", "0", "1"), "contadores de dezembro: %s %s %s" % (pg.inner_text("#n1"), pg.inner_text("#n2"), pg.inner_text("#n3")))
+            pg.click("#pre button:has-text('Este ano')")
+            ok((pg.inner_text("#n1"), pg.inner_text("#n2"), pg.inner_text("#n3")) == ("3", "1", "1"), "contadores de 2026: %s %s %s" % (pg.inner_text("#n1"), pg.inner_text("#n2"), pg.inner_text("#n3")))
+            t1 = pg.inner_text("#t1")
+            ok("2h35" in t1 and "46 min" in t1 and "6h40" in t1 and "10h01" in t1, "horas do ano: %r" % t1)
+            pg.click("#pre button:has-text('Mês passado')")
+            ok((pg.inner_text("#n1"), pg.inner_text("#n2")) == ("1", "0") and pg.input_value("#de") == "2026-11-01" and pg.input_value("#ate") == "2026-11-30", "mes passado")
+            pg.click("#pre button:has-text('Tudo')")
+            ok(pg.input_value("#de") == "" and (pg.inner_text("#n1"), pg.inner_text("#n2")) == ("3", "1"), "tudo")
+            pg.fill("#de", "2026-12-07")
+            pg.dispatch_event("#de", "change")
+            pg.fill("#ate", "2026-12-07")
+            pg.dispatch_event("#ate", "change")
+            ok(pg.inner_text("#n1") == "2", "periodo de um dia so: %s" % pg.inner_text("#n1"))
+            t2 = pg.locator("#t2 tbody tr", has_text="Álbuns").inner_text()
+            ok(t2.split() [-7:] == ["Álbuns"] + [] or "1" in t2, "tabela de tamanhos")
+            linha_album = pg.locator("#t2 tbody tr", has_text="Álbuns").locator("td").all_inner_texts()
+            ok(linha_album[3] == "1" and linha_album.count("–") == 6, "album M=1, resto vazio: %s" % linha_album)
+            pg.click("#pre button:has-text('Este mês')")
+            # calendario de dezembro de 2026
+            ok("dezembro de 2026" in pg.inner_text("#mn").lower(), "mes do calendario: %s" % pg.inner_text("#mn"))
+            ok(pg.locator("#cal .dia:not(.fora)").count() == 31, "31 dias em dezembro")
+            ok(pg.locator("#cal .dw").all_inner_texts() == ["D", "S", "T", "Q", "Q", "S", "S"], "letras dos dias da semana: %s" % pg.locator("#cal .dw").all_inner_texts())
+            ok(pg.locator("#cal .dia.fora").count() == 2, "dezembro de 2026 comeca numa terca (2 vazios): %d" % pg.locator("#cal .dia.fora").count())
+            d7 = pg.locator("#cal .dia[data-dia='2026-12-07']")
+            ok("🎬" in d7.inner_text() and "💿" in d7.inner_text() and "hj" in d7.get_attribute("class") and "sel" in d7.get_attribute("class"), "dia 7: %r %s" % (d7.inner_text(), d7.get_attribute("class")))
+            for d in range(1, 8):
+                ok("at" in pg.locator("#cal .dia[data-dia='2026-12-%02d']" % d).get_attribute("class").split(), "dia %d deveria estar sombreado" % d)
+            ok("at" not in pg.locator("#cal .dia[data-dia='2026-12-08']").get_attribute("class").split(), "dia 8 nao tem nada em andamento")
+            ok(pg.locator("#cal .dia[data-dia='2026-12-05'] .p").count() == 1 and pg.locator("#cal .dia[data-dia='2026-12-06'] .p").count() == 0, "ponto de 'comecou' so no dia 5")
+            det = pg.inner_text("#det")
+            ok("07/12/2026" in det and "Terminou" in det and "Duna" in det and "Kind of Blue" in det and "Hades" in det and "Em andamento" in det, "detalhe do dia 7: %r" % det)
+            pg.click("#cal .dia[data-dia='2026-12-05']")
+            det = pg.inner_text("#det")
+            ok("Começou" in det and "Duna" in det and "Terminou" not in det and "Hades" in det, "detalhe do dia 5: %r" % det)
+            pg.click("#cal .dia[data-dia='2026-12-20']")
+            ok("Nada registrado neste dia" in pg.inner_text("#det"), "dia vazio")
+            pg.click("#det button") if pg.locator("#det button").count() else None
+            pg.click("#mp")
+            ok("novembro de 2026" in pg.inner_text("#mn").lower(), "voltar um mes")
+            d25 = pg.locator("#cal .dia[data-dia='2026-11-25']")
+            ok("📖" in d25.inner_text(), "livro terminado em 25/11")
+            ok(pg.locator("#cal .dia[data-dia='2026-11-20'] .p").count() == 1 and "at" in pg.locator("#cal .dia[data-dia='2026-11-30']").get_attribute("class").split(), "jogo comecou dia 20 e segue em andamento")
+            ok(pg.locator("#cal .dia.hj").count() == 0, "hoje nao aparece em novembro")
+            pg.click("#mp")
+            pg.click("#mp")
+            ok("setembro de 2026" in pg.inner_text("#mn").lower() and "🎙" not in pg.inner_text("#cal"), "setembro vazio")
+            pg.click("#mp")
+            pg.click("#mx")
+            pg.click("#mx")
+            pg.click("#mx")
+            pg.click("#mx")
+            pg.click("#mx")
+            pg.click("#mx")
+            ok("fevereiro de 2027" in pg.inner_text("#mn").lower(), "virada de ano: %s" % pg.inner_text("#mn"))
+            for _ in range(2):
+                pg.click("#mp")
+            sem_rolagem("resumo")
+            cortadas = pg.evaluate("[...document.querySelectorAll('#s2 .tb')].map(e => e.scrollWidth - e.clientWidth)")
+            ok(all(x <= 1 for x in cortadas), "tabela do resumo cortada no celular (sobra em px por tabela: %s)" % cortadas)
+            cap("resumo")
+            # clicar num item do detalhe abre a edicao
+            pg.click("#cal .dia[data-dia='2026-12-07']") if "dezembro" in pg.inner_text("#mn") else None
+            sem_erros("resumo")
+
+            # ---- regua
+            pg.click("#tb1")
+            pg.click("#regua")
+            r = pg.inner_text("#drt")
+            ok("até 1h" in r and "1h–1h30" in r and "mais de 3h" in r and "até 80" in r and "80–180" in r and "mais de 900" in r and "mais de 13h" in r and "1h10–2h30" in r and "100h" in r and "3h30" in r, "tabela da regua: %r" % r)
+            ok(pg.locator("#drt .rgc").count() == 7 and pg.locator("#drt .rgg > span").count() == 42, "7 blocos de 6 faixas na regua")
+            ok(pg.locator("#drt .rgc").first.inner_text().split() == ["Filmes", "XP", "até", "1h", "P", "1h–1h30", "M", "1h30–2h", "G", "2h–2h30", "XG", "2h30–3h", "XXG", "mais", "de", "3h"], "bloco dos filmes: %r" % pg.locator("#drt .rgc").first.inner_text())
+            sem_rolagem("regua")
+            cap("regua")
+            pg.click("#drx")
+
+            # ---- editar a partir do calendario
+            pg.click("#tb2")
+            pg.click("#cal .dia[data-dia='2026-12-07']")
+            pg.click("#det button:has-text('Kind of Blue')")
+            ok(pg.is_visible("#dlg") and pg.input_value("#ftit") == "Kind of Blue", "clicar no detalhe abre a edicao")
+            ok(pg.input_value("#ftam") == "M" and "Pela régua" in pg.inner_text("#dica"), "album de 46 min = M")
+            pg.click("#fcanc")
+            sem_erros("final")
+
+            # ---- plataformas e ano
+            pg.click("#tb1")
+            pg.click("#chips button:has-text('Todos')")
+            opcs = pg.eval_on_selector_all("#fp option", "els => els.map(e => e.textContent)")
+            ok(opcs == ["Todas as plataformas", "Sem plataforma", "PC (1)"], "opcoes do filtro: %s" % opcs)
+            pg.select_option("#fp", "n:PC")
+            ok(pg.locator(".it").count() == 1 and "Hades" in pg.inner_text("#lista") and "PC" in pg.inner_text(".it .s"), "filtrar por PC")
+            ok("1 item (de 7)" in pg.inner_text("#cont"), "contador com filtro: %s" % pg.inner_text("#cont"))
+            pg.select_option("#fp", "sem")
+            ok(pg.locator(".it").count() == 6 and "Hades" not in pg.inner_text("#lista"), "sem plataforma")
+            pg.select_option("#fp", "")
+            ok(pg.locator(".it").count() == 7, "todas as plataformas")
+            # cadastro pelo rodape
+            pg.click("#plat")
+            ok(pg.is_visible("#dp") and "PC" in pg.inner_text("#dpl") and "1 item" in pg.inner_text("#dpl"), "dialogo de plataformas: %r" % pg.inner_text("#dpl"))
+            sem_rolagem("plataformas")
+            cap("plataformas")
+            pg.fill("#dpn", "Netflix")
+            pg.click("#dpf button")
+            espera(pg, "document.querySelector('#dpl').textContent.includes('Netflix')")
+            ok(pg.input_value("#dpn") == "" and pg.inner_text("#dpe") == "", "campo limpo depois de cadastrar")
+            erros_console.clear()
+            pg.fill("#dpn", "netflix")
+            pg.click("#dpf button")
+            espera(pg, "document.querySelector('#dpe').textContent.length > 0")
+            ok("existe" in pg.inner_text("#dpe") and pg.inner_text("#dpl").count("Netflix") == 1, "duplicada: %r" % pg.inner_text("#dpe"))
+            erros_console.clear()
+            pg.fill("#dpn", "Spotify")
+            pg.press("#dpn", "Enter")
+            espera(pg, "document.querySelector('#dpl').textContent.includes('Spotify')")
+            ok(pg.inner_text("#dpe") == "", "erro some depois de acertar")
+            pg.click("#dpx")
+            ok(not pg.is_visible("#dp"), "fechar o dialogo")
+            opcs = pg.eval_on_selector_all("#fp option", "els => els.map(e => e.textContent)")
+            ok(opcs == ["Todas as plataformas", "Sem plataforma", "Netflix (0)", "PC (1)", "Spotify (0)"], "filtro atualizado, em ordem alfabetica: %s" % opcs)
+            # formulario: plataforma e ano em todos os tipos
+            pg.click("#novo")
+            for tp in ("filme", "serie", "jogo", "album", "livro", "audiolivro", "podcast"):
+                pg.select_option("#ftipo", tp)
+                ok(pg.is_visible("#fpla") and pg.is_visible("#fano") and pg.is_visible("#fnota") and pg.is_visible("#frev") and pg.input_value("#frev") == "0", "plataforma, ano, nota e primeira vez visiveis em %s" % tp)
+            pg.select_option("#ftipo", "filme")
+            opcs = pg.eval_on_selector_all("#fpla option", "els => els.map(e => e.textContent)")
+            ok(opcs == ["Nenhuma", "Netflix", "PC", "Spotify"], "opcoes do formulario: %s" % opcs)
+            larg = pg.evaluate("[document.querySelector('#fano').getBoundingClientRect().width, document.querySelector('#fpla').getBoundingClientRect().width, document.querySelector('#fplm').getBoundingClientRect().width]")
+            ok(larg[0] >= 70 and larg[1] >= 100, "ano e plataforma cabem no celular (larguras %s)" % larg)
+            sem_rolagem("form-novo")
+            cap("form-plataforma")
+            # o + abre o cadastro por cima do formulario e a nova plataforma ja vem escolhida
+            pg.fill("#ftit", "Matrix")
+            pg.click("#fplm")
+            ok(pg.is_visible("#dp") and pg.is_visible("#dlg"), "cadastro abre por cima do formulario")
+            pg.fill("#dpn", "Steam")
+            pg.press("#dpn", "Enter")
+            espera(pg, "document.querySelector('#dpl').textContent.includes('Steam')")
+            ok(pg.input_value("#fpla") == "Steam", "plataforma nova ja escolhida: %s" % pg.input_value("#fpla"))
+            pg.click("#dpx")
+            ok(pg.is_visible("#dlg") and pg.input_value("#ftit") == "Matrix", "formulario continua com o que foi digitado")
+            # ano fora da faixa: o navegador nao deixa enviar
+            pg.fill("#fano", "999")
+            pg.click("#fsalvar")
+            ok(pg.is_visible("#dlg") and pg.evaluate("document.querySelector('#fano').validity.rangeUnderflow"), "ano 999 barrado")
+            pg.fill("#fano", "1999")
+            pg.select_option("#fpla", "Netflix")
+            pg.fill("#fh", "2")
+            pg.fill("#fm", "16")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            pg.wait_for_selector(".it:has-text('Matrix')")
+            linha_matrix = pg.locator(".it:has-text('Matrix') .s").inner_text()
+            ok("1999" in linha_matrix and "Netflix" in linha_matrix and "Filme" in linha_matrix, "ano e plataforma na lista: %r" % linha_matrix)
+            pg.click(".it:has-text('Matrix')")
+            ok(pg.input_value("#fano") == "1999" and pg.input_value("#fpla") == "Netflix", "editar mostra ano e plataforma: %s %s" % (pg.input_value("#fano"), pg.input_value("#fpla")))
+            pg.click("#fcanc")
+            # filtro por plataforma, busca por ano e ordenacao por ano
+            pg.select_option("#fp", "n:Netflix")
+            ok(pg.locator(".it").count() == 1 and "Matrix" in pg.inner_text("#lista"), "filtrar por Netflix")
+            pg.click("#novo")
+            ok(pg.input_value("#fpla") == "Netflix", "novo registro ja vem com a plataforma do filtro: %s" % pg.input_value("#fpla"))
+            pg.click("#fcanc")
+            pg.select_option("#fp", "")
+            pg.fill("#q", "1999")
+            ok(pg.locator(".it").count() == 1 and "Matrix" in pg.inner_text("#lista"), "buscar pelo ano")
+            pg.fill("#q", "")
+            pg.select_option("#fo", "ano")
+            ok(pg.locator(".it .t").first.inner_text() == "Matrix", "ordenar por ano: o unico com ano vem primeiro: %s" % pg.locator(".it .t").first.inner_text())
+            pg.select_option("#fo", "rec")
+            # renomear (prompt) e apagar (confirm) pelo cadastro
+            pg.click("#plat")
+            DLG["texto"] = "Netflix BR"
+            pg.click("#dpl .pr:has-text('Netflix') .ren")
+            espera(pg, "document.querySelector('#dpl').textContent.includes('Netflix BR')")
+            DLG["texto"] = None
+            pg.click("#dpx")
+            ok("Netflix BR" in pg.locator(".it:has-text('Matrix') .s").inner_text(), "o item acompanha o novo nome")
+            pg.click("#plat")
+            pg.click("#dpl .pr:has-text('PC') .del")
+            espera(pg, "document.querySelector('#dpe').textContent.length > 0")
+            ok("Ainda tem" in pg.inner_text("#dpe") and "PC" in pg.inner_text("#dpl"), "apagar plataforma em uso: %r" % pg.inner_text("#dpe"))
+            erros_console.clear()
+            pg.click("#dpl .pr:has-text('Spotify') .del")
+            espera(pg, "!document.querySelector('#dpl').textContent.includes('Spotify')")
+            ok(pg.inner_text("#dpe") == "", "apagar plataforma sem uso")
+            pg.click("#dpx")
+            pg.click(".it:has-text('Matrix')")
+            pg.click("#fexc")
+            espera(pg, "document.querySelectorAll('.it').length === 7")
+            sem_erros("plataformas")
+
+            # ---- nota de 1 a 10: guardar, tirar, ordenar
+            pg.click("#novo")
+            pg.fill("#ftit", "Zeta nota")
+            pg.select_option("#fnota", "10")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            pg.click("#novo")
+            pg.fill("#ftit", "Alfa nota")
+            pg.select_option("#fnota", "4")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            pg.click("#novo")
+            pg.fill("#ftit", "Beta sem nota")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            por_titulo = dict((i["titulo"], i["nota"]) for i in api(s, "GET", "/api/midias")[1]["itens"])
+            ok(por_titulo["Zeta nota"] == 10 and por_titulo["Alfa nota"] == 4 and por_titulo["Beta sem nota"] is None, "notas no servidor: %s" % por_titulo)
+            ok("★ 10" in pg.locator(".it:has-text('Zeta nota')").inner_text() and "★" not in pg.locator(".it:has-text('Beta sem nota')").inner_text(), "so quem tem nota mostra a estrela")
+            pg.select_option("#fo", "nota")
+            ordem = pg.locator(".it .t").all_inner_texts()
+            notas_ordem = [por_titulo.get(t) or 0 for t in ordem]
+            ok(notas_ordem == sorted(notas_ordem, reverse=True) and ordem[0] == "Zeta nota", "Nota (maior): do 10 para baixo, sem nota no fim: %s" % ordem)
+            pg.select_option("#fo", "rec")
+            # tirar a nota: Sem nota
+            pg.click(".it:has-text('Zeta nota')")
+            ok(pg.input_value("#fnota") == "10", "editar mostra a nota 10")
+            pg.select_option("#fnota", "")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            ok(dict((i["titulo"], i["nota"]) for i in api(s, "GET", "/api/midias")[1]["itens"])["Zeta nota"] is None, "Sem nota tira a nota no servidor")
+            ok("★" not in pg.locator(".it:has-text('Zeta nota')").inner_text(), "estrela some da lista")
+            for t in ("Zeta nota", "Alfa nota", "Beta sem nota"):
+                pg.click(".it:has-text('%s')" % t)
+                pg.click("#fexc")
+                espera(pg, "!document.querySelector('#dlg').open")
+            espera(pg, "document.querySelectorAll('.it').length === 7")
+            sem_erros("nota")
+
+            # ---- ja consumi antes: guardar, mostrar, filtrar, editar
+            def novo_item(titulo, tipo="filme", rev=None, nota=None):
+                pg.click("#novo")
+                pg.select_option("#ftipo", tipo)
+                pg.fill("#ftit", titulo)
+                if rev is not None:
+                    pg.select_option("#frev", rev)
+                if nota:
+                    pg.select_option("#fnota", nota)
+                pg.click("#fsalvar")
+                espera(pg, "!document.querySelector('#dlg').open")
+            novo_item("Refeito um", rev="1", nota="8")
+            novo_item("Refeito dois", tipo="jogo", rev="1")
+            novo_item("Inedito um")
+            por_rev = dict((i["titulo"], i["revisto"]) for i in api(s, "GET", "/api/midias")[1]["itens"])
+            ok(por_rev["Refeito um"] == 1 and por_rev["Refeito dois"] == 1 and por_rev["Inedito um"] == 0, "revisto no servidor: %s" % por_rev)
+            ok("↻ De novo" in pg.locator(".it:has-text('Refeito um')").inner_text() and "★ 8" in pg.locator(".it:has-text('Refeito um')").inner_text(), "pill De novo junto da nota: %r" % pg.locator(".it:has-text('Refeito um')").inner_text())
+            ok("De novo" in pg.locator(".it:has-text('Refeito dois')").inner_text() and "De novo" not in pg.locator(".it:has-text('Inedito um')").inner_text(), "so quem foi marcado mostra De novo")
+            ok(pg.locator(".it:has-text('De novo')").count() == 2, "dois itens com De novo: %d" % pg.locator(".it:has-text('De novo')").count())
+            opf = pg.eval_on_selector_all("#fr option", "els => els.map(e => [e.value, e.textContent])")
+            ok(opf == [["", "Nova ou repetida"], ["n", "Experiência nova"], ["r", "Já consumi antes"]], "opcoes do filtro: %s" % opf)
+            ok(pg.input_value("#fr") == "", "filtro comeca em todas")
+            total = len(api(s, "GET", "/api/midias")[1]["itens"])
+            pg.select_option("#fr", "r")
+            tit = sorted(pg.locator(".it .t").all_inner_texts())
+            ok(tit == ["Refeito dois", "Refeito um"], "filtro Ja consumi antes: %s" % tit)
+            ok("2 itens" in pg.inner_text("#cont") and "de %d" % total in pg.inner_text("#cont"), "contador com filtro: %s" % pg.inner_text("#cont"))
+            # novo item com o filtro em Ja consumi antes ja vem marcado
+            pg.click("#novo")
+            ok(pg.input_value("#frev") == "1", "novo item com o filtro ja consumi antes vem marcado: %s" % pg.input_value("#frev"))
+            pg.click("#fcanc")
+            pg.select_option("#fr", "n")
+            tit = pg.locator(".it .t").all_inner_texts()
+            ok(len(tit) == total - 2 and "Inedito um" in tit and "Refeito um" not in tit and "Refeito dois" not in tit and pg.locator(".it:has-text('De novo')").count() == 0, "filtro Experiencia nova: %s" % tit)
+            pg.click("#novo")
+            ok(pg.input_value("#frev") == "0", "novo item com o filtro experiencia nova vem como nova: %s" % pg.input_value("#frev"))
+            pg.click("#fcanc")
+            pg.select_option("#fr", "")
+            ok(pg.locator(".it").count() == total, "filtro Todas mostra tudo")
+            # junto de outro filtro (tipo) e da busca
+            pg.select_option("#fr", "r")
+            pg.click("#chips button:has-text('Jogos')")
+            tit = pg.locator(".it .t").all_inner_texts()
+            ok(tit == ["Refeito dois"], "ja consumi antes + tipo Jogos: %s" % tit)
+            pg.click("#chips button:has-text('Todos')")
+            pg.fill("#q", "um")
+            tit = sorted(pg.locator(".it .t").all_inner_texts())
+            ok(tit == ["Refeito um"], "ja consumi antes + busca: %s" % tit)
+            pg.fill("#q", "")
+            pg.select_option("#fr", "")
+            # editar: mostra o valor, desmarcar tira o pill, marcar poe o pill
+            pg.click(".it:has-text('Refeito um')")
+            ok(pg.input_value("#frev") == "1" and pg.input_value("#fnota") == "8", "editar mostra o ja consumi antes marcado (%s)" % pg.input_value("#frev"))
+            pg.select_option("#frev", "0")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            ok(dict((i["titulo"], i["revisto"]) for i in api(s, "GET", "/api/midias")[1]["itens"])["Refeito um"] == 0, "desmarcar grava 0")
+            ok("De novo" not in pg.locator(".it:has-text('Refeito um')").inner_text() and "★ 8" in pg.locator(".it:has-text('Refeito um')").inner_text(), "pill some e a nota fica")
+            pg.click(".it:has-text('Inedito um')")
+            ok(pg.input_value("#frev") == "0", "editar mostra experiencia nova")
+            pg.select_option("#frev", "1")
+            pg.click("#fsalvar")
+            espera(pg, "!document.querySelector('#dlg').open")
+            ok(dict((i["titulo"], i["revisto"]) for i in api(s, "GET", "/api/midias")[1]["itens"])["Inedito um"] == 1 and "De novo" in pg.locator(".it:has-text('Inedito um')").inner_text(), "marcar grava 1 e mostra o pill")
+            # cabe no celular
+            pg.click("#novo")
+            larg = pg.evaluate("document.querySelector('#frev').getBoundingClientRect().width")
+            ok(larg >= 200, "o campo primeira vez cabe no celular (largura %s)" % larg)
+            sem_rolagem("form com primeira vez")
+            cap("form-primeira-vez")
+            pg.click("#fcanc")
+            sem_rolagem("lista com filtro de experiencia")
+            cap("lista-revisto")
+            for t in ("Refeito um", "Refeito dois", "Inedito um"):
+                pg.click(".it:has-text('%s')" % t)
+                pg.click("#fexc")
+                espera(pg, "!document.querySelector('#dlg').open")
+            espera(pg, "document.querySelectorAll('.it').length === 7")
+            sem_erros("ja consumi antes")
+
+            # ---- servidor fora do ar: a pagina avisa
+            s.stop()
+            pg.click("#tb1")
+            pg.evaluate("carrega()")
+            pg.wait_for_selector("#msg:not([hidden])", timeout=10000)
+            ok("servidor" in pg.inner_text("#msg"), "aviso de servidor fora do ar: %s" % pg.inner_text("#msg"))
+            erros_console.clear()
+            ctx.close()
+
+            # ---- desktop: largura 1280
+            s = T.Srv(data).start()
+            ctx = nav.new_context(viewport={"width": 1280, "height": 800}, locale="pt-BR", timezone_id="America/Bahia")
+            pg = ctx.new_page()
+            pg.clock.set_fixed_time("2026-12-07T10:00:00-03:00")
+            pg.goto(URL)
+            pg.wait_for_selector(".it")
+            ok(pg.locator(".it").count() == 7, "desktop lista os 7")
+            pg.click("#novo")
+            ok(pg.is_visible("#dlg"), "desktop abre o formulario")
+            cap("desktop-form")
+            ctx.close()
+            nav.close()
+    finally:
+        s.stop()
+    print("OK interface" if not falhas else "FALHAS: %d" % len(falhas))
+    return 1 if falhas else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
