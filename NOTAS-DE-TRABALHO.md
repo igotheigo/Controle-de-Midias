@@ -39,7 +39,8 @@ Resolvido (17/12): a "segunda coisa" do pedido de 14/12 foi descartada pelo Igor
 ## Em andamento agora
 - v6 (ordenacao por data, temas branco/preto, tela larga): pacote no commit e5f2650, bloco gerado para esse commit e testado
   (test_app OK, test_ui OK, test_bloco 114 cenarios OK em 18/12 manha). ENTREGUE ao Igor em 18/12; falta ele contar o que apareceu.
-- v7 (filtros nota/ano + resumo): pacote no commit 58982ce, testes de servidor e pagina OK; falta bloco + test_bloco + entrega.
+- v7 (filtros nota/ano + resumo): pacote no commit e1789e9 (sha256 023d3b0d...), bloco testado (test_app, test_ui, test_bloco 114 cenarios OK) e ENTREGUE em 18/12; falta o Igor contar o que apareceu (v6 tambem).
+- Igor ainda nao respondeu o que apareceu na VM nem sobre v6; v7 inclui tudo da v6.
 - Proximo: v8 = lixeira (desfazer exclusao) + importar CSV.
 - Fonte da verdade = este repositorio. As copias no Projeto SERVIDOR (pasta midias/) podem estar atrasadas (index.html, index.src.html, build_html.py la sao antigos).
 - ATENCAO: a FONTE da pagina e `index.src.html`; `index.html` e gerado por `python3 build_html.py` (so normaliza fim de linha e poe a marca final). `make_block.py bloco` recusa se estiverem fora de dia (`python3 build_html.py --check`). Se editar o index.html direto, copiar para index.src.html.
