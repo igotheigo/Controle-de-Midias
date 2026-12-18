@@ -28,7 +28,7 @@ input,select,textarea{width:100%}textarea{min-height:70px;resize:vertical}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
 .chips button{flex:none;padding:7px 12px;font-weight:500;background:var(--cd)}.chips button.on{background:var(--bl);color:var(--ob)}
 .row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}.row>*{flex:1 1 130px;min-width:0}.row .q,.row .so{flex:1 1 100%}
-@media(min-width:900px){.row .q{flex:2 1 260px}.row .so{flex:1.6 1 250px}}
+@media(min-width:900px){.row .q{flex:1 1 260px}.row select{flex:0 0 auto;width:auto;max-width:100%}.row .so{flex:0 0 auto}}
 #lista{display:flex;flex-direction:column;gap:8px}
 @media(min-width:900px){#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));gap:10px;align-items:start}#lista.gal{align-items:stretch}#lista .vazio{grid-column:1/-1}}
 .it{display:flex;gap:12px;text-align:left;width:100%;background:var(--cd);padding:10px;border-radius:14px;font-weight:400;align-items:flex-start}
@@ -90,7 +90,7 @@ label{display:block;margin-bottom:10px;font-size:14px;color:var(--mu)}label>*:no
 
 <section id="s1">
 <div class="chips" id="chips"></div>
-<div class="row"><input id="q" class="q" type="search" placeholder="Buscar..."><select id="fs"></select><select id="fp"></select><select id="fr"><option value="">Nova ou repetida</option><option value="n">Experiência nova</option><option value="r">Já consumi antes</option></select><select id="fo" class="so"><option value="rec">Última atividade</option><option value="tit">Título</option><option value="tam">Tamanho</option><option value="ano">Ano (mais novo)</option><option value="nota">Nota (maior)</option><option value="ini-d">Data inicial: mais recente primeiro</option><option value="ini-a">Data inicial: mais antiga primeiro</option><option value="fim-d">Data final (conclusão): mais recente primeiro</option><option value="fim-a">Data final (conclusão): mais antiga primeiro</option></select></div>
+<div class="row"><input id="q" class="q" type="search" placeholder="Buscar..."><select id="fs"></select><select id="fp"></select><select id="fr"><option value="">Nova ou repetida</option><option value="n">Experiência nova</option><option value="r">Já consumi antes</option></select><select id="fn"><option value="">Qualquer nota</option><option value="com">Com nota</option><option value="sem">Sem nota</option><option value="10">Só nota 10</option><option value="9">9 ou mais</option><option value="8">8 ou mais</option><option value="7">7 ou mais</option><option value="6">6 ou mais</option><option value="5-">5 ou menos</option></select><select id="fa"></select><select id="fo" class="so"><option value="rec">Última atividade</option><option value="tit">Título</option><option value="tam">Tamanho</option><option value="ano">Ano (mais novo)</option><option value="nota">Nota (maior)</option><option value="ini-d">Data inicial: mais recente primeiro</option><option value="ini-a">Data inicial: mais antiga primeiro</option><option value="fim-d">Data final: mais recente primeiro</option><option value="fim-a">Data final: mais antiga primeiro</option></select></div>
 <div class="vs" id="vs"><button id="vl">☰ Lista</button><button id="vg">▦ Galeria</button><button class="gtb" data-gt="p" title="Galeria pequena">P</button><button class="gtb" data-gt="m" title="Galeria média">M</button><button class="gtb" data-gt="g" title="Galeria grande">G</button></div>
 <div class="mu" id="cont"></div>
 <div id="lista"></div>
@@ -105,6 +105,8 @@ label{display:block;margin-bottom:10px;font-size:14px;color:var(--mu)}label>*:no
 <h3>Por tipo (no período)</h3><div class="tb" id="t1"></div>
 <small class="mu">Horas: só o que tem duração (livro = Kavita).</small>
 <h3>Tamanho dos terminados</h3><div class="tb" id="t2"></div>
+<h3>Experiência e nota (terminados)</h3><div class="tb" id="t3"></div>
+<small class="mu">Nota média: só de quem tem nota.</small>
 </div><div>
 <h3>Calendário</h3>
 <div class="nav"><button id="mp">‹</button><b id="mn"></b><button id="mx">›</button></div>
@@ -160,7 +162,7 @@ const hojeISO=()=>{const d=new Date();return iso(d.getFullYear(),d.getMonth(),d.
 const fmtD=s=>s?s.split('-').reverse().join('/'):'';
 const fmtMin=m=>{if(m<60)return m+' min';const h=Math.floor(m/60),r=m%60;return h+'h'+(r?p2(r):'')};
 const norm=s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
-let ITENS=[],PLATS=[],REGUA=null,TAMS=['XP','P','M','G','XG','XXG'],F={tipo:'',st:'',pl:'',r:'',q:'',o:'rec'},EDIT=null,MANUAL=false,FOTO=null,TIRAR=false;
+let ITENS=[],PLATS=[],REGUA=null,TAMS=['XP','P','M','G','XG','XXG'],F={tipo:'',st:'',pl:'',r:'',n:'',a:'',q:'',o:'rec'},EDIT=null,MANUAL=false,FOTO=null,TIRAR=false;
 const ler=(k,d,ok)=>{try{const v=localStorage.getItem(k);return ok.includes(v)?v:d}catch(e){return d}};
 const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const TEMAS={'':'#101418',branco:'#ffffff',preto:'#000000'};
@@ -183,12 +185,19 @@ function calc(tipo,min,pag,kav){
 async function carrega(){
   try{const[a,pl,b]=await Promise.all([api('/api/midias'),api('/api/plataformas'),REGUA?null:api('/api/regua')]);ITENS=a.itens;PLATS=pl.plataformas;if(b){REGUA=b.regua;TAMS=b.tamanhos}aviso('')}
   catch(e){aviso('Não consegui falar com o servidor: '+e.message)}
-  opcoesPlat();render();resumo()}
+  opcoesPlat();opcoesAno();render();resumo()}
 function opcoesPlat(){
   if(F.pl.startsWith('n:')&&!PLATS.some(p=>'n:'+p.nome===F.pl))F.pl='';
-  $('#fp').replaceChildren(el('option',{value:''},'Todas as plataformas'),el('option',{value:'sem'},'Sem plataforma'),...PLATS.map(p=>el('option',{value:'n:'+p.nome},p.nome+' ('+p.usos+')')));
+  $('#fp').replaceChildren(el('option',{value:''},'Toda plataforma'),el('option',{value:'sem'},'Sem plataforma'),...PLATS.map(p=>el('option',{value:'n:'+p.nome},p.nome+' ('+p.usos+')')));
   $('#fp').value=F.pl;
   const s=$('#fpla'),v=s.value;s.replaceChildren(el('option',{value:''},'Nenhuma'),...PLATS.map(p=>el('option',{value:p.nome},p.nome)));s.value=v}
+
+function opcoesAno(){
+  const c={};for(const it of ITENS)if(it.ano)c[it.ano]=(c[it.ano]||0)+1;
+  const anos=Object.keys(c).sort((a,b)=>b-a);
+  if(F.a&&F.a!=='sem'&&!c[F.a])F.a='';
+  $('#fa').replaceChildren(el('option',{value:''},'Qualquer ano'),...anos.map(a=>el('option',{value:a},a+' ('+c[a]+')')),el('option',{value:'sem'},'Sem ano'));
+  $('#fa').value=F.a}
 
 // ---------- lista
 function dur(it){
@@ -196,10 +205,11 @@ function dur(it){
   return it.minutos?fmtMin(it.minutos):''}
 function chave(it){return it.fim||it.inicio||''}
 const SD={'ini-d':['inicio',-1],'ini-a':['inicio',1],'fim-d':['fim',-1],'fim-a':['fim',1]};
+const NF={com:n=>n>0,sem:n=>!n,'10':n=>n>=10,'9':n=>n>=9,'8':n=>n>=8,'7':n=>n>=7,'6':n=>n>=6,'5-':n=>n>0&&n<=5};
 const SK={tit:()=>0,ano:a=>-a.ano||0,nota:a=>-a.nota||0,tam:a=>-TAMS.indexOf(a.tamanho)};
 function filtrados(){
   const q=norm(F.q.trim());
-  let l=ITENS.filter(it=>(!F.tipo||it.tipo===F.tipo)&&(!F.st||it.status===F.st)&&(!F.r||(F.r==='r')==!!it.revisto)&&(!F.pl||(F.pl==='sem'?!it.plataforma:'n:'+it.plataforma===F.pl))&&(!q||norm([it.titulo,it.criador,it.plataforma,it.ano,it.notas].join(' ')).includes(q)));
+  let l=ITENS.filter(it=>(!F.tipo||it.tipo===F.tipo)&&(!F.st||it.status===F.st)&&(!F.r||(F.r==='r')==!!it.revisto)&&(!F.n||NF[F.n](it.nota))&&(!F.a||(F.a==='sem'?!it.ano:String(it.ano)===F.a))&&(!F.pl||(F.pl==='sem'?!it.plataforma:'n:'+it.plataforma===F.pl))&&(!q||norm([it.titulo,it.criador,it.plataforma,it.ano,it.notas].join(' ')).includes(q)));
   const K=SK[F.o],D=SD[F.o];
   if(D)l.sort((a,b)=>{const x=a[D[0]]||'',y=b[D[0]]||'';
     if(!x!==!y)return x?-1:1;
@@ -303,18 +313,24 @@ function preset(k){
   $('#de').value=P.de;$('#ate').value=P.ate;resumo()}
 function noPeriodo(it){if(!P.de&&!P.ate)return true;return!!it.fim&&(!P.de||it.fim>=P.de)&&(!P.ate||it.fim<=P.ate)}
 function tabela(cab,linhas){return el('table',{},el('thead',{},el('tr',{},cab.map(c=>el('th',{},c)))),el('tbody',{},linhas.map(l=>el('tr',{},l.map(c=>el('td',{},c))))))}
+function linhaExp(nome,a){
+  const c=a.filter(i=>i.nota>0),m=c.length?c.reduce((s,i)=>s+i.nota,0)/c.length:0;
+  return[nome,a.filter(i=>!i.revisto).length||'–',a.filter(i=>i.revisto>0).length||'–',m?m.toFixed(1).replace('.',','):'–']}
 function resumo(){
   const ok=ITENS.filter(i=>i.status==='terminado'&&noPeriodo(i)),ab=ITENS.filter(i=>i.status==='abandonado'&&noPeriodo(i));
   $('#n1').textContent=ok.length;$('#n2').textContent=ab.length;$('#n3').textContent=ITENS.filter(i=>i.status==='andamento').length;
-  const lin=[],lin2=[];let H=0;
+  const lin=[],lin2=[],lin3=[];let H=0;
   for(const[id,,pl,ic]of TIPOS){
     const a=ok.filter(i=>i.tipo===id),b=ab.filter(i=>i.tipo===id);
     const min=a.reduce((s,i)=>s+(id==='livro'?(i.kavita||0):(i.minutos||0)),0);H+=min;
     lin.push([ic+' '+pl,a.length||'–',b.length||'–',min?fmtMin(min):'–']);
-    lin2.push([ic+' '+pl,...TAMS.map(t=>a.filter(i=>i.tamanho===t).length||'–'),a.filter(i=>!i.tamanho).length||'–'])}
+    lin2.push([ic+' '+pl,...TAMS.map(t=>a.filter(i=>i.tamanho===t).length||'–'),a.filter(i=>!i.tamanho).length||'–'])
+    lin3.push(linhaExp(ic+' '+pl,a))}
   lin.push(['Total',ok.length||'–',ab.length||'–',H?fmtMin(H):'–']);
+  lin3.push(linhaExp('Total',ok));
   $('#t1').replaceChildren(tabela(['','Terminados','Abandonados','Horas'],lin));
   $('#t2').replaceChildren(tabela(['',...TAMS,'sem'],lin2));
+  $('#t3').replaceChildren(tabela(['','Novos','De novo','Nota média'],lin3));
   calendario()}
 function eventos(y,m){
   const ini=iso(y,m,1),f=iso(y,m,new Date(y,m+1,0).getDate()),hoje=hojeISO(),ev={};
@@ -375,7 +391,7 @@ for(const b of document.querySelectorAll('.gtb'))b.onclick=()=>{GT=b.dataset.gt;
 $('#tb1').onclick=()=>{$('#s1').hidden=false;$('#s2').hidden=true;$('#tb1').className='on';$('#tb2').className=''};
 $('#tb2').onclick=()=>{$('#s1').hidden=true;$('#s2').hidden=false;$('#tb2').className='on';$('#tb1').className='';resumo()};
 $('#q').oninput=e=>{F.q=e.target.value;render()};
-for(const[i,k]of[['#fs','st'],['#fp','pl'],['#fr','r'],['#fo','o']])$(i).onchange=e=>{F[k]=e.target.value;render()};
+for(const[i,k]of[['#fs','st'],['#fp','pl'],['#fr','r'],['#fn','n'],['#fa','a'],['#fo','o']])$(i).onchange=e=>{F[k]=e.target.value;render()};
 $('#plat').onclick=$('#fplm').onclick=abrePlat;$('#dpx').onclick=()=>$('#dp').close();
 $('#dpf').onsubmit=async e=>{e.preventDefault();$('#dpe').textContent='';
   try{const p=await env('/api/plataformas','POST',{nome:$('#dpn').value});$('#dpn').value='';await carrega();listaPlat();if($('#dlg').open)$('#fpla').value=p.nome}
