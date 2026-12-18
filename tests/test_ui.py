@@ -54,6 +54,21 @@ def semente(s):
     }
 
 
+# rotulos dos filtros que nao cabem na caixa (cortados com "..."): mede cada opcao de cada filtro
+JS_CORTADOS = """() => {
+  const c = document.createElement('canvas').getContext('2d'), ruins = [];
+  for (const s of document.querySelectorAll('#s1 .row select')) {
+    const cs = getComputedStyle(s); c.font = cs.font;
+    const cabe = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 20;
+    const antes = s.selectedIndex;
+    for (let i = 0; i < s.options.length; i++) {
+      const w = c.measureText(s.options[i].textContent).width;
+      if (w > cabe) ruins.push([s.id, s.options[i].textContent, Math.round(w), Math.round(cabe)]);
+    }
+  }
+  return ruins;
+}"""
+
 JS_CONTRASTE = """sel => {
   const rgb = c => { const m = c.match(/[0-9.]+/g).map(Number); return {r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1}; };
   const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
@@ -410,7 +425,7 @@ def main():
             pg.click("#tb1")
             pg.click("#chips button:has-text('Todos')")
             opcs = pg.eval_on_selector_all("#fp option", "els => els.map(e => e.textContent)")
-            ok(opcs == ["Todas as plataformas", "Sem plataforma", "PC (1)"], "opcoes do filtro: %s" % opcs)
+            ok(opcs == ["Toda plataforma", "Sem plataforma", "PC (1)"], "opcoes do filtro: %s" % opcs)
             pg.select_option("#fp", "n:PC")
             ok(pg.locator(".it").count() == 1 and "Hades" in pg.inner_text("#lista") and "PC" in pg.inner_text(".it .s"), "filtrar por PC")
             ok("1 item (de 7)" in pg.inner_text("#cont"), "contador com filtro: %s" % pg.inner_text("#cont"))
@@ -440,7 +455,7 @@ def main():
             pg.click("#dpx")
             ok(not pg.is_visible("#dp"), "fechar o dialogo")
             opcs = pg.eval_on_selector_all("#fp option", "els => els.map(e => e.textContent)")
-            ok(opcs == ["Todas as plataformas", "Sem plataforma", "Netflix (0)", "PC (1)", "Spotify (0)"], "filtro atualizado, em ordem alfabetica: %s" % opcs)
+            ok(opcs == ["Toda plataforma", "Sem plataforma", "Netflix (0)", "PC (1)", "Spotify (0)"], "filtro atualizado, em ordem alfabetica: %s" % opcs)
             # formulario: plataforma e ano em todos os tipos
             pg.click("#novo")
             for tp in ("filme", "serie", "jogo", "album", "livro", "audiolivro", "podcast"):
@@ -718,6 +733,82 @@ def main():
             sem_rolagem("ordenar")
             sem_erros("ordenar")
 
+            # ---- filtro por nota e por ano, e a tabela de experiencia/nota no resumo
+            mk = lambda **k: api(s, "POST", "/api/midias", k)[1]
+            mk(tipo="filme", titulo="Fn nove", status="terminado", inicio="2026-12-02", fim="2026-12-03", ano=2020, nota=9, minutos=100)
+            mk(tipo="jogo", titulo="Fn oito", status="terminado", inicio="2026-12-01", fim="2026-12-04", ano=2020, nota=8, revisto=1, minutos=300)
+            mk(tipo="filme", titulo="Fn cinco", status="terminado", inicio="2026-12-03", fim="2026-12-04", ano=2019, nota=5, minutos=90)
+            mk(tipo="album", titulo="Fn dez", status="andamento", inicio="2026-12-05", ano=2021, nota=10, minutos=40)
+            pg.reload()
+            pg.wait_for_selector(".it")
+            espera(pg, "document.querySelectorAll('.it').length === 11")
+            ok(pg.eval_on_selector_all("#fn option", "els => els.map(e => e.value)") == ["", "com", "sem", "10", "9", "8", "7", "6", "5-"], "opcoes do filtro de nota")
+            ok(pg.inner_text("#fn option:checked") == "Qualquer nota" and pg.input_value("#fa") == "", "filtros de nota e ano comecam em qualquer")
+            anos = pg.eval_on_selector_all("#fa option", "els => els.map(e => [e.value, e.textContent])")
+            ok(anos == [["", "Qualquer ano"], ["2021", "2021 (1)"], ["2020", "2020 (2)"], ["2019", "2019 (1)"], ["sem", "Sem ano"]], "opcoes do filtro de ano: %s" % anos)
+            sem = ["Dark · T2", "Duna", "Duna (áudio)", "Hades", "Hardcore History", "Kind of Blue", "Neuromancer"]
+            def tits():
+                return sorted(pg.eval_on_selector_all("#lista .t", "els => els.map(e => e.textContent)"))
+            for v, ex in (("com", ["Fn cinco", "Fn dez", "Fn nove", "Fn oito"]), ("sem", sem), ("10", ["Fn dez"]), ("9", ["Fn dez", "Fn nove"]),
+                          ("8", ["Fn dez", "Fn nove", "Fn oito"]), ("7", ["Fn dez", "Fn nove", "Fn oito"]), ("6", ["Fn dez", "Fn nove", "Fn oito"]), ("5-", ["Fn cinco"])):
+                pg.select_option("#fn", v)
+                ok(tits() == ex, "filtro de nota %s: %s" % (v, tits()))
+            pg.select_option("#fn", "com")
+            ok("4 itens (de 11)" in pg.inner_text("#cont"), "contador com o filtro de nota: %s" % pg.inner_text("#cont"))
+            pg.select_option("#fn", "")
+            ok(len(tits()) == 11, "qualquer nota mostra tudo")
+            for v, ex in (("2020", ["Fn nove", "Fn oito"]), ("2019", ["Fn cinco"]), ("2021", ["Fn dez"]), ("sem", sem)):
+                pg.select_option("#fa", v)
+                ok(tits() == ex, "filtro de ano %s: %s" % (v, tits()))
+            pg.select_option("#fa", "2020")
+            pg.select_option("#fn", "9")
+            ok(tits() == ["Fn nove"], "ano 2020 + nota 9 ou mais: %s" % tits())
+            pg.select_option("#fn", "5-")
+            ok("Nada com esse filtro" in pg.inner_text("#lista") and "0 itens" in pg.inner_text("#cont"), "ano 2020 + nota 5 ou menos: nada")
+            pg.select_option("#fn", "")
+            pg.click("#chips button:has-text('Jogos')")
+            ok(tits() == ["Fn oito"], "ano 2020 + tipo Jogos: %s" % tits())
+            pg.click("#chips button:has-text('Todos')")
+            pg.fill("#q", "nove")
+            ok(tits() == ["Fn nove"], "ano 2020 + busca: %s" % tits())
+            pg.fill("#q", "")
+            pg.select_option("#fa", "")
+            sem_rolagem("filtros de nota e ano")
+            cortados = pg.evaluate(JS_CORTADOS)
+            ok(not cortados, "celular: rotulo de filtro cortado: %s" % cortados)
+            # tabela de experiencia e nota no resumo (tudo)
+            pg.click("#tb2")
+            pg.click("#pre button:has-text('Tudo')")
+            ok(pg.locator("#t3 th").all_inner_texts() == ["", "Novos", "De novo", "Nota média"], "cabecalho da tabela de experiencia: %s" % pg.locator("#t3 th").all_inner_texts())
+            def lin3(nome):
+                rs = pg.eval_on_selector_all("#t3 tbody tr", "rs => rs.map(r => [...r.children].map(c => c.textContent))")
+                return [r for r in rs if r[0].endswith(nome)][0]
+            ok(lin3("Filmes")[1:] == ["3", "–", "7,0"], "filmes: 3 novos, nota media 7,0 (9 e 5): %s" % lin3("Filmes"))
+            ok(lin3("Jogos")[1:] == ["–", "1", "8,0"], "jogos: 1 de novo, nota 8,0: %s" % lin3("Jogos"))
+            ok(lin3("Álbuns")[1:] == ["1", "–", "–"], "albuns: 1 novo, sem nota: %s" % lin3("Álbuns"))
+            ok(lin3("Livros")[1:] == ["1", "–", "–"], "livros: 1 novo, sem nota: %s" % lin3("Livros"))
+            ok(lin3("Total")[1:] == ["5", "1", "7,3"], "total: 5 novos, 1 de novo, nota media 7,3: %s" % lin3("Total"))
+            ok(pg.locator("#t3 tbody tr").count() == 8, "uma linha por tipo mais o total: %d" % pg.locator("#t3 tbody tr").count())
+            sem_rolagem("resumo com experiencia e nota")
+            ok(pg.evaluate("(() => { const t = document.querySelector('#t3'); return t.scrollWidth <= t.clientWidth })()"), "tabela de experiencia nao corta no celular")
+            # apagar o unico item de um ano: o filtro volta e a media do total muda
+            pg.click("#tb1")
+            pg.select_option("#fa", "2019")
+            pg.click(".it:has-text('Fn cinco')")
+            pg.click("#fexc")
+            espera(pg, "!document.querySelector('#dlg').open && document.querySelectorAll('.it').length === 10")
+            ok(pg.input_value("#fa") == "" and len(tits()) == 10, "apagar o ultimo item do ano: o filtro volta para qualquer ano (%s, %d itens)" % (pg.input_value("#fa"), len(tits())))
+            ok("2019" not in pg.eval_on_selector_all("#fa option", "els => els.map(e => e.value)"), "o ano 2019 saiu da lista")
+            pg.click("#tb2")
+            ok(lin3("Total")[1:] == ["4", "1", "8,5"], "total depois de apagar: %s" % lin3("Total"))
+            pg.click("#tb1")
+            for t in ("Fn nove", "Fn oito", "Fn dez"):
+                pg.click(".it:has-text('%s')" % t)
+                pg.click("#fexc")
+                espera(pg, "!document.querySelector('#dlg').open")
+            espera(pg, "document.querySelectorAll('.it').length === 7")
+            sem_erros("filtros de nota e ano")
+
             # ---- temas: cinza (padrao), branco e preto total
             pg.evaluate("localStorage.clear()")
             pg.reload()
@@ -820,7 +911,8 @@ def main():
                 caixa = pg.locator("#lista .it").first.bounding_box()
                 ok(caixa["width"] < w / 2, "%d: cada linha nao estica a tela toda (%s)" % (w, caixa["width"]))
                 lin = pg.evaluate("(() => { const r = [...document.querySelectorAll('#s1 .row > *')].map(e => e.getBoundingClientRect().top); return new Set(r.map(Math.round)).size })()")
-                ok(lin == 1, "%d: busca e filtros numa linha so (%d linhas)" % (w, lin))
+                ok(lin == (1 if w >= 1700 else 2), "%d: busca e filtros em %d linha(s) (%d)" % (w, 1 if w >= 1700 else 2, lin))
+                ok(not pg.evaluate(JS_CORTADOS), "%d: rotulo de filtro cortado: %s" % (w, pg.evaluate(JS_CORTADOS)))
                 cap("largo-lista-%d" % w)
                 pg.click("#vg")
                 espera(pg, "document.querySelectorAll('.gi').length === 7")
