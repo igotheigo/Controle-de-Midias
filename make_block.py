@@ -129,11 +129,8 @@ def valida(bloco):
         erros.append("bash -n: %s" % r.stderr.decode()[:200])
     try:
         import build_html
-        if os.path.exists(build_html.ESBUILD):
-            if build_html.construir() != open(os.path.join(AQUI, "index.html"), encoding="utf-8").read():
-                erros.append("index.html esta desatualizado em relacao ao index.src.html (rode build_html.py)")
-        else:
-            print("aviso: esbuild nao encontrado, nao conferi se o index.html esta em dia")
+        if build_html.construir() != open(os.path.join(AQUI, "index.html"), encoding="utf-8").read():
+            erros.append("index.html esta desatualizado em relacao ao index.src.html (rode build_html.py)")
     except ImportError:
         pass
     return erros

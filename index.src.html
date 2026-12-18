@@ -25,6 +25,15 @@ input,select,textarea{width:100%}textarea{min-height:70px;resize:vertical}
 .it{display:flex;gap:12px;text-align:left;width:100%;background:var(--cd);padding:10px;border-radius:14px;font-weight:400;align-items:flex-start}
 .th{flex:none;width:56px;height:84px;border-radius:8px;background:var(--cd2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:26px;border-left:4px solid var(--c,#555)}
 .th.sq{height:56px}.th img{width:100%;height:100%;object-fit:cover;display:block}
+.vs{display:flex;gap:6px;margin-bottom:10px;align-items:center}.vs button{flex:1;background:var(--cd);font-weight:500}.vs button.on{background:var(--bl);color:#04202f}
+.vs .gtb{flex:none;width:44px;padding:10px 0}
+#lista.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--gw,150px),1fr));gap:10px}
+#lista.gp{--gw:100px}#lista.gm{--gw:150px}#lista.gg{--gw:260px}
+.gi{display:flex;flex-direction:column;gap:8px;text-align:left;width:100%;min-width:0;background:var(--cd);padding:8px;border-radius:14px;font-weight:400;align-items:stretch}
+.gi .th{width:100%;height:auto;aspect-ratio:2/3;border-left:0;border-top:4px solid var(--c,#555);font-size:44px}
+.gi .th.sq{height:auto;aspect-ratio:1/1}
+.gp .gi{padding:6px;gap:6px}.gp .gi .th{font-size:30px}.gp .gi .t{font-size:13px}.gp .gi .s,.gp .gi .m,.gp .gi .pill,.gp .gi .tam{font-size:11px}.gp .gi .m .mu{display:none}
+.gg .gi .th{font-size:72px}.gg .gi .t{font-size:18px}
 .tx{min-width:0;flex:1}.t,.s{display:block}
 .t{font-weight:700;overflow-wrap:anywhere}.s{color:var(--mu);font-size:14px}
 .m{margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
@@ -70,6 +79,7 @@ label{display:block;margin-bottom:10px;font-size:14px;color:var(--mu)}label>*:no
 <section id="s1">
 <div class="chips" id="chips"></div>
 <div class="row"><input id="q" class="q" type="search" placeholder="Buscar..."><select id="fs"></select><select id="fp"></select><select id="fr"><option value="">Nova ou repetida</option><option value="n">Experiência nova</option><option value="r">Já consumi antes</option></select><select id="fo"><option value="rec">Última atividade</option><option value="tit">Título</option><option value="tam">Tamanho</option><option value="ano">Ano (mais novo)</option><option value="nota">Nota (maior)</option></select></div>
+<div class="vs" id="vs"><button id="vl">☰ Lista</button><button id="vg">▦ Galeria</button><button class="gtb" data-gt="p" title="Galeria pequena">P</button><button class="gtb" data-gt="m" title="Galeria média">M</button><button class="gtb" data-gt="g" title="Galeria grande">G</button></div>
 <div class="mu" id="cont"></div>
 <div id="lista"></div>
 <div class="rod"><button class="lk" id="regua">Ver a régua de tamanhos</button><button class="lk" id="plat">Plataformas</button><a href="/api/export.csv">Baixar tudo (CSV)</a><a href="/api/backup.zip">Backup completo (.zip)</a></div>
@@ -136,6 +146,9 @@ const fmtD=s=>s?s.split('-').reverse().join('/'):'';
 const fmtMin=m=>{if(m<60)return m+' min';const h=Math.floor(m/60),r=m%60;return h+'h'+(r?p2(r):'')};
 const norm=s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 let ITENS=[],PLATS=[],REGUA=null,TAMS=['XP','P','M','G','XG','XXG'],F={tipo:'',st:'',pl:'',r:'',q:'',o:'rec'},EDIT=null,MANUAL=false,FOTO=null,TIRAR=false;
+const ler=(k,d,ok)=>{try{const v=localStorage.getItem(k);return ok.includes(v)?v:d}catch(e){return d}};
+const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let V=ler('midias.vista','l',['l','g']),GT=ler('midias.gtam','m',['p','m','g']);
 
 async function api(path,opt){const r=await fetch(path,opt);let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.erro)||('Erro '+r.status));return j}
 const env=(p,m,b)=>api(p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -170,20 +183,27 @@ function filtrados(){
   if(K)l.sort((a,b)=>K(a)-K(b)||a.titulo.localeCompare(b.titulo,'pt')||(a.temporada||0)-(b.temporada||0));
   else l.sort((a,b)=>{const x=chave(a),y=chave(b);return(y>x)-(y<x)||b.id-a.id});
   return l}
-function linha(it){
-  const t=T[it.tipo],th=el('span',{class:'th'+(it.tipo==='album'||it.tipo==='podcast'?' sq':''),style:'--c:'+t.cor},it.foto?el('img',{src:'/foto/'+it.foto,alt:'',loading:'lazy'}):t.i);
+function miniatura(it){const t=T[it.tipo];return el('span',{class:'th'+(it.tipo==='album'||it.tipo==='podcast'?' sq':''),style:'--c:'+t.cor},it.foto?el('img',{src:'/foto/'+it.foto,alt:'',loading:'lazy'}):t.i)}
+function corpo(it){
+  const t=T[it.tipo];
   const dts=it.inicio||it.fim?[it.inicio?fmtD(it.inicio):'?',it.fim?fmtD(it.fim):''].join(' → '):'';
   const d=dur(it);
-  return el('button',{class:'it','data-id':it.id,onclick:()=>abre(it)},th,el('span',{class:'tx'},
+  return el('span',{class:'tx'},
     el('span',{class:'t'},it.titulo,it.temporada?' · T'+it.temporada:''),
     el('span',{class:'s'},t.i+' '+t.s+(it.ano?' · '+it.ano:'')+(it.criador?' · '+it.criador:'')+(it.plataforma?' · '+it.plataforma:'')),
-    el('span',{class:'m'},el('span',{class:'pill st-'+it.status},rst(it.tipo,it.status)),it.tamanho&&el('span',{class:'tam'},it.tamanho),it.nota&&el('span',{class:'nota'},'★ '+it.nota),it.revisto>0&&el('span',{class:'pill'},'↻ De novo'),dts&&el('span',{class:'mu'},dts),d&&el('span',{class:'mu'},d))))}
+    el('span',{class:'m'},el('span',{class:'pill st-'+it.status},rst(it.tipo,it.status)),it.tamanho&&el('span',{class:'tam'},it.tamanho),it.nota&&el('span',{class:'nota'},'★ '+it.nota),it.revisto>0&&el('span',{class:'pill'},'↻ De novo'),dts&&el('span',{class:'mu'},dts),d&&el('span',{class:'mu'},d)))}
+const linha=it=>el('button',{class:'it','data-id':it.id,onclick:()=>abre(it)},miniatura(it),corpo(it));
+const cartao=it=>el('button',{class:'gi','data-id':it.id,onclick:()=>abre(it)},miniatura(it),corpo(it));
+function vista(){
+  $('#vl').className=V==='l'?'on':'';$('#vg').className=V==='g'?'on':'';
+  for(const b of document.querySelectorAll('.gtb')){b.hidden=V!=='g';b.className='gtb'+(b.dataset.gt===GT?' on':'')}
+  const box=$('#lista');box.className=V==='g'?'gal g'+GT:''}
 function render(){
   const l=filtrados();
   $('#cont').textContent=l.length+(l.length===1?' item':' itens')+(l.length!==ITENS.length?' (de '+ITENS.length+')':'');
-  const box=$('#lista');box.replaceChildren();
+  vista();const box=$('#lista');box.replaceChildren();
   if(!l.length)box.append(el('div',{class:'vazio'},ITENS.length?'Nada com esse filtro.':'Nada por aqui ainda. Toque em “+ Novo”.'));
-  for(const it of l)box.append(linha(it))}
+  for(const it of l)box.append(V==='g'?cartao(it):linha(it))}
 function chips(){
   const c=$('#chips');c.replaceChildren();
   for(const[id,txt]of[['','Todos'],...TIPOS.map(t=>[t[0],t[3]+' '+t[2]])])c.append(el('button',{class:F.tipo===id?'on':'',onclick:()=>{F.tipo=id;chips();render()}},txt))}
@@ -324,6 +344,9 @@ $('#fnota').replaceChildren(el('option',{value:''},'Sem nota'),...Array.from({le
 $('#fs').replaceChildren(el('option',{value:''},'Todos os status'),...ST.map(s=>el('option',{value:s},STN[s])));
 $('#pre').replaceChildren(...[['mes','Este mês'],['ant','Mês passado'],['ano','Este ano'],['tudo','Tudo']].map(([k,t])=>el('button',{onclick:()=>preset(k)},t)));
 $('#novo').onclick=()=>abre(null);
+$('#vl').onclick=()=>{V='l';gravar('midias.vista',V);render()};
+$('#vg').onclick=()=>{V='g';gravar('midias.vista',V);render()};
+for(const b of document.querySelectorAll('.gtb'))b.onclick=()=>{GT=b.dataset.gt;gravar('midias.gtam',GT);render()};
 $('#tb1').onclick=()=>{$('#s1').hidden=false;$('#s2').hidden=true;$('#tb1').className='on';$('#tb2').className=''};
 $('#tb2').onclick=()=>{$('#s1').hidden=true;$('#s2').hidden=false;$('#tb2').className='on';$('#tb1').className='';resumo()};
 $('#q').oninput=e=>{F.q=e.target.value;render()};
