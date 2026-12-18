@@ -36,8 +36,10 @@ Resolvido (17/12): a "segunda coisa" do pedido de 14/12 foi descartada pelo Igor
   Igor colou na VM: "ATUALIZADO - Midias na versao ac7a5970", 5 registros antes e depois. FUNCIONOU.
 
 ## Em andamento agora
-- v6 (ordenacao por data, temas branco/preto, tela larga): codigo e testes de pagina prontos. Falta: pacote + commit + push, bloco, teste do bloco, entregar.
+- v6 (ordenacao por data, temas branco/preto, tela larga): pacote no commit e5f2650, bloco gerado para esse commit e testado
+  (test_app OK, test_ui OK, test_bloco 114 cenarios OK em 18/12 manha). ENTREGUE ao Igor em 18/12; falta ele contar o que apareceu.
 - Proximo: nivel 2 (filtro por nota e ano, resumo com medias, importar CSV, lixeira, botao de backup).
+- Fonte da verdade = este repositorio. As copias no Projeto SERVIDOR (pasta midias/) podem estar atrasadas (index.html, index.src.html, build_html.py la sao antigos).
 
 ## O que deu certo / errado (licoes)
 - Certo: testar o bloco em terminal simulado (pty) com docker/curl falsos; mutacao (estragar um ponto por vez) acha buracos reais nos testes.
