@@ -54,6 +54,20 @@ def semente(s):
     }
 
 
+JS_CONTRASTE = """sel => {
+  const rgb = c => { const m = c.match(/[0-9.]+/g).map(Number); return {r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1}; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const el = document.querySelector(sel);
+  if (!el) return null;
+  const fg = rgb(getComputedStyle(el).color);
+  let bg = null, n = el;
+  while (n) { const c = rgb(getComputedStyle(n).backgroundColor); if (c.a > 0.99) { bg = c; break; } n = n.parentElement; }
+  if (!bg) bg = rgb(getComputedStyle(document.documentElement).backgroundColor);
+  const a = lum(fg), b = lum(bg);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}"""
+
+
 def main():
     img = T.imagens()
     pasta_img = tempfile.mkdtemp()
@@ -681,6 +695,92 @@ def main():
             espera(pg, "document.querySelectorAll('.it').length === 7")
             sem_erros("galeria")
 
+            # ---- ordenar por data inicial e data final (conclusao), crescente e decrescente
+            pg.click("#tb1")
+            opts = pg.eval_on_selector_all("#fo option", "els => els.map(e => e.value)")
+            ok(opts[-4:] == ["ini-d", "ini-a", "fim-d", "fim-a"], "opcoes de ordenar por data: %s" % opts)
+            titulos = lambda: pg.eval_on_selector_all("#lista .t", "els => els.map(e => e.textContent)")
+            esperado = {
+                "ini-d": ["Kind of Blue", "Duna", "Duna (áudio)", "Hades", "Neuromancer", "Hardcore History", "Dark · T2"],
+                "ini-a": ["Hardcore History", "Neuromancer", "Hades", "Duna (áudio)", "Duna", "Kind of Blue", "Dark · T2"],
+                "fim-d": ["Duna", "Kind of Blue", "Neuromancer", "Hardcore History", "Dark · T2", "Duna (áudio)", "Hades"],
+                "fim-a": ["Hardcore History", "Neuromancer", "Duna", "Kind of Blue", "Dark · T2", "Duna (áudio)", "Hades"],
+            }
+            for k, ex in esperado.items():
+                pg.select_option("#fo", k)
+                ok(titulos() == ex, "ordem %s: %s" % (k, titulos()))
+            pg.click("#vg")
+            pg.select_option("#fo", "fim-a")
+            espera(pg, "document.querySelectorAll('.gi').length === 7")
+            ok(pg.eval_on_selector_all("#lista .t", "els => els.map(e => e.textContent)") == esperado["fim-a"], "ordem tambem vale na galeria")
+            pg.click("#vl")
+            pg.select_option("#fo", "rec")
+            sem_rolagem("ordenar")
+            sem_erros("ordenar")
+
+            # ---- temas: cinza (padrao), branco e preto total
+            pg.evaluate("localStorage.clear()")
+            pg.reload()
+            pg.wait_for_selector(".it")
+            fundo = lambda: pg.evaluate("getComputedStyle(document.body).backgroundColor")
+            meta = lambda: pg.get_attribute("meta[name=theme-color]", "content")
+            ok(fundo() == "rgb(16, 20, 24)" and pg.input_value("#tema") == "" and pg.evaluate("document.documentElement.dataset.tema") is None, "tema padrao cinza")
+            ok(pg.eval_on_selector_all("#tema option", "els => els.map(e => e.textContent)") == ["🎨 Cinza", "🎨 Branco", "🎨 Preto"], "opcoes de tema")
+            verificados = {}
+            def contrastes(tema):
+                seletores = [".it .t", ".it .s", ".it .mu", ".it .pill.st-terminado", ".it .pill.st-andamento", ".it .pill.st-pausado", ".it .nota", "#novo", ".chips button.on", ".chips button:not(.on)",
+                             "#vl", "#vg.on", "#q", "#fs", ".rod a", ".rod .lk", ".tabs button:not(.on)", ".tabs button.on", "#cont"]
+                n = 0
+                for sel in seletores:
+                    r = pg.evaluate(JS_CONTRASTE, sel)
+                    if r is None:
+                        continue
+                    n += 1
+                    ok(r >= 4.5, "tema %s: contraste baixo em %s (%.2f)" % (tema, sel, r))
+                verificados[tema] = n
+            for t, bg, mt in (("", "rgb(16, 20, 24)", "#101418"), ("branco", "rgb(255, 255, 255)", "#ffffff"), ("preto", "rgb(0, 0, 0)", "#000000")):
+                pg.select_option("#tema", t)
+                ok(fundo() == bg and meta() == mt, "tema %r: fundo %s, theme-color %s" % (t, fundo(), meta()))
+                contrastes(t or "cinza")
+                pg.click("#tb2")
+                for sel in ("#s2 h3", ".dia.at", ".dia:not(.fora):not(.at)", "#t1 th", "#t1 td", ".pre button", "#mn", ".leg"):
+                    r = pg.evaluate(JS_CONTRASTE, sel)
+                    if r is not None:
+                        verificados[t or "cinza"] += 1
+                        ok(r >= 4.5, "tema %s resumo: contraste baixo em %s (%.2f)" % (t or "cinza", sel, r))
+                sem_rolagem("resumo tema %s" % t)
+                cap("resumo-tema-" + (t or "cinza"))
+                pg.click("#tb1")
+                pg.click("#novo")
+                for sel in ("#ftit", "#fst", "#fsalvar", "#fcanc", "#fexc", "#dlg h2", "#dlg label span"):
+                    r = pg.evaluate(JS_CONTRASTE, sel)
+                    if r is not None:
+                        verificados[t or "cinza"] += 1
+                        ok(r >= 4.5, "tema %s formulario: contraste baixo em %s (%.2f)" % (t or "cinza", sel, r))
+                cap("form-tema-" + (t or "cinza"))
+                pg.click("#fcanc")
+                sem_rolagem("lista tema %s" % t)
+                cap("lista-tema-" + (t or "cinza"))
+            ok(all(v >= 20 for v in verificados.values()), "contrastes verificados em cada tema: %s" % verificados)
+            # escolha lembrada, e aplicada antes da pagina carregar (sem piscar cinza)
+            pg.select_option("#tema", "branco")
+            pg.reload()
+            pg.wait_for_selector(".it")
+            ok(pg.evaluate("document.documentElement.dataset.tema") == "branco" and pg.input_value("#tema") == "branco" and fundo() == "rgb(255, 255, 255)", "tema branco lembrado")
+            pg.select_option("#tema", "preto")
+            pg.reload()
+            pg.wait_for_selector(".it")
+            ok(fundo() == "rgb(0, 0, 0)" and pg.input_value("#tema") == "preto", "tema preto lembrado")
+            pg.select_option("#tema", "")
+            pg.reload()
+            pg.wait_for_selector(".it")
+            ok(fundo() == "rgb(16, 20, 24)" and pg.evaluate("document.documentElement.dataset.tema") is None, "voltar ao cinza")
+            pg.evaluate("localStorage.setItem('midias.tema','neon')")
+            pg.reload()
+            pg.wait_for_selector(".it")
+            ok(fundo() == "rgb(16, 20, 24)", "tema invalido guardado cai no cinza")
+            sem_erros("temas")
+
             # ---- servidor fora do ar: a pagina avisa
             s.stop()
             pg.click("#tb1")
@@ -701,7 +801,45 @@ def main():
             pg.click("#novo")
             ok(pg.is_visible("#dlg"), "desktop abre o formulario")
             cap("desktop-form")
+            pg.click("#fcanc")
+            # aproveita o espaco lateral do 16:9 (1280 e 1920)
+            larg = pg.evaluate("document.body.getBoundingClientRect().width")
+            ok(larg > 1100, "1280: a pagina usa a largura (body %s)" % larg)
             ctx.close()
+            for (w, h, minw, mincols) in ((1920, 1080, 1700, 3), (1366, 768, 1200, 2)):
+                ctx = nav.new_context(viewport={"width": w, "height": h}, locale="pt-BR", timezone_id="America/Bahia")
+                pg = ctx.new_page()
+                pg.clock.set_fixed_time("2026-12-07T10:00:00-03:00")
+                pg.goto(URL)
+                pg.wait_for_selector(".it")
+                larg = pg.evaluate("document.body.getBoundingClientRect().width")
+                ok(larg >= minw, "%d: corpo da pagina usa a largura (%s)" % (w, larg))
+                ok(pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "%d: sem rolagem lateral" % w)
+                cols = len(pg.evaluate("getComputedStyle(document.querySelector('#lista')).gridTemplateColumns").split())
+                ok(cols >= mincols, "%d: lista em %d colunas (esperava >= %d)" % (w, cols, mincols))
+                caixa = pg.locator("#lista .it").first.bounding_box()
+                ok(caixa["width"] < w / 2, "%d: cada linha nao estica a tela toda (%s)" % (w, caixa["width"]))
+                lin = pg.evaluate("(() => { const r = [...document.querySelectorAll('#s1 .row > *')].map(e => e.getBoundingClientRect().top); return new Set(r.map(Math.round)).size })()")
+                ok(lin == 1, "%d: busca e filtros numa linha so (%d linhas)" % (w, lin))
+                cap("largo-lista-%d" % w)
+                pg.click("#vg")
+                espera(pg, "document.querySelectorAll('.gi').length === 7")
+                ccols = len(pg.evaluate("getComputedStyle(document.querySelector('#lista')).gridTemplateColumns").split())
+                ok(ccols >= (7 if w == 1920 else 5), "%d: galeria M em %d colunas" % (w, ccols))
+                pg.click("[data-gt=g]")
+                gcols = len(pg.evaluate("getComputedStyle(document.querySelector('#lista')).gridTemplateColumns").split())
+                ok(gcols >= 3 and gcols < ccols, "%d: galeria G em %d colunas" % (w, gcols))
+                cap("largo-galeria-%d" % w)
+                ok(pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "%d: galeria sem rolagem lateral" % w)
+                pg.click("#tb2")
+                dois = len(pg.evaluate("getComputedStyle(document.querySelector('.rs')).gridTemplateColumns").split())
+                ok(dois == 2, "%d: resumo em duas colunas (%d)" % (w, dois))
+                xt = pg.locator("#t1").bounding_box()["x"]
+                xc = pg.locator("#cal").bounding_box()["x"]
+                ok(xc > xt + w / 3, "%d: calendario ao lado das tabelas (x %s x %s)" % (w, xt, xc))
+                ok(pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "%d: resumo sem rolagem lateral" % w)
+                cap("largo-resumo-%d" % w)
+                ctx.close()
             nav.close()
     finally:
         s.stop()

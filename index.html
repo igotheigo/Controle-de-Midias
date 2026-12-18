@@ -4,31 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101418">
+<script>try{var t=localStorage.getItem("midias.tema");if(t==="branco"||t==="preto")document.documentElement.dataset.tema=t}catch(e){}</script>
 <link rel="icon" href="data:,">
 <title>Mídias</title>
 <style>
-:root{color-scheme:dark;--bg:#101418;--cd:#1a2027;--cd2:#232b34;--tx:#e8edf2;--mu:#8b98a5;--ac:#4cc38a;--wa:#f2b84b;--rd:#ef6461;--bl:#56b6f7}
+:root{color-scheme:dark;--bg:#101418;--cd:#1a2027;--cd2:#232b34;--tx:#e8edf2;--mu:#8b98a5;--ac:#4cc38a;--wa:#f2b84b;--rd:#ef6461;--bl:#56b6f7;--ob:#04202f;--or:#2c0605;--dt:#26412f}
+:root[data-tema=preto]{--bg:#000;--cd:#0e0e0e;--cd2:#1d1d1d;--tx:#fff;--mu:#a0a0a0;--dt:#1d3a27}
+:root[data-tema=branco]{color-scheme:light;--bg:#fff;--cd:#f1f3f5;--cd2:#e1e5e9;--tx:#13181d;--mu:#58636e;--wa:#9a5b00;--rd:#c62f2c;--bl:#0a68b8;--ob:#fff;--or:#fff;--dt:#cfeedd}
+:root[data-tema=branco] .st-terminado{background:#cdeedb;color:#124a2a}:root[data-tema=branco] .st-abandonado{background:#f7d3d3;color:#7a1d1d}:root[data-tema=branco] .st-pausado{background:#f6e6b4;color:#5e4300}
+:root[data-tema=branco] .th{background:var(--cd2)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:14px;max-width:760px;margin:auto}
+@media(min-width:900px){body{max-width:2400px;padding:20px 32px}}
 h1{font-size:22px;margin:2px 0}h2{font-size:17px;margin:0 0 8px}h3{font-size:14px;margin:14px 0 6px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
 button,select,input,textarea{font:inherit;color:var(--tx);background:var(--cd2);border:0;border-radius:10px;padding:10px 12px}
 button{cursor:pointer;font-weight:600}
-button.go{background:var(--ac);color:#06210f}button.stop{background:var(--rd);color:#2c0605}
+button.go{background:var(--ac);color:#06210f}button.stop{background:var(--rd);color:var(--or)}
 button.lk{background:none;color:var(--bl);padding:4px 2px;font-weight:500;text-decoration:underline}
 input,select,textarea{width:100%}textarea{min-height:70px;resize:vertical}
-.top{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.top{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}.top .dir{display:flex;gap:8px;align-items:center}.top select{width:auto}
 .tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;background:var(--cd)}.tabs button.on{background:var(--ac);color:#06210f}
+@media(min-width:900px){.tabs{max-width:420px}}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
-.chips button{flex:none;padding:7px 12px;font-weight:500;background:var(--cd)}.chips button.on{background:var(--bl);color:#04202f}
-.row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}.row>*{flex:1 1 130px;min-width:0}.row .q{flex:1 1 100%}
+.chips button{flex:none;padding:7px 12px;font-weight:500;background:var(--cd)}.chips button.on{background:var(--bl);color:var(--ob)}
+.row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}.row>*{flex:1 1 130px;min-width:0}.row .q,.row .so{flex:1 1 100%}
+@media(min-width:900px){.row .q{flex:2 1 260px}.row .so{flex:1.6 1 250px}}
 #lista{display:flex;flex-direction:column;gap:8px}
+@media(min-width:900px){#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));gap:10px;align-items:start}#lista.gal{align-items:stretch}#lista .vazio{grid-column:1/-1}}
 .it{display:flex;gap:12px;text-align:left;width:100%;background:var(--cd);padding:10px;border-radius:14px;font-weight:400;align-items:flex-start}
 .th{flex:none;width:56px;height:84px;border-radius:8px;background:var(--cd2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:26px;border-left:4px solid var(--c,#555)}
 .th.sq{height:56px}.th img{width:100%;height:100%;object-fit:cover;display:block}
-.vs{display:flex;gap:6px;margin-bottom:10px;align-items:center}.vs button{flex:1;background:var(--cd);font-weight:500}.vs button.on{background:var(--bl);color:#04202f}
+.vs{display:flex;gap:6px;margin-bottom:10px;align-items:center}.vs button{flex:1;background:var(--cd);font-weight:500}.vs button.on{background:var(--bl);color:var(--ob)}
 .vs .gtb{flex:none;width:44px;padding:10px 0}
 #lista.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--gw,150px),1fr));gap:10px}
 #lista.gp{--gw:100px}#lista.gm{--gw:150px}#lista.gg{--gw:260px}
+@media(min-width:900px){#lista.gp{--gw:130px}#lista.gm{--gw:200px}#lista.gg{--gw:340px}}
 .gi{display:flex;flex-direction:column;gap:8px;text-align:left;width:100%;min-width:0;background:var(--cd);padding:8px;border-radius:14px;font-weight:400;align-items:stretch}
 .gi .th{width:100%;height:auto;aspect-ratio:2/3;border-left:0;border-top:4px solid var(--c,#555);font-size:44px}
 .gi .th.sq{height:auto;aspect-ratio:1/1}
@@ -55,10 +65,12 @@ label{display:block;margin-bottom:10px;font-size:14px;color:var(--mu)}label>*:no
 .bt{display:flex;gap:8px}.bt button{flex:1}
 .cards{display:flex;gap:8px;margin-bottom:6px}.cards>div{flex:1;background:var(--cd);border-radius:12px;padding:10px;text-align:center}.cards b{display:block;font-size:26px}
 .pre{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.pre button{background:var(--cd);font-weight:500;padding:7px 12px}
-.tb{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 5px;text-align:center;border-bottom:1px solid var(--cd2);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--mu);font-weight:600}
+.tb{overflow-x:auto}
+@media(min-width:900px){.vs{max-width:560px}#s2>.row{max-width:560px}.cal{max-width:700px}}
+@media(min-width:1000px){.rs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}.cards b{font-size:32px}}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 5px;text-align:center;border-bottom:1px solid var(--cd2);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--mu);font-weight:600}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.cal .dw{text-align:center;color:var(--mu);font-size:12px}
 .dia{aspect-ratio:1/1.1;background:var(--cd);border-radius:8px;padding:3px;font-weight:400;font-size:13px;position:relative;text-align:left;overflow:hidden;color:var(--tx)}
-.dia.at{background:#26412f}.dia.hj{outline:2px solid var(--wa)}.dia.sel{outline:2px solid var(--bl)}.dia.fora{visibility:hidden}
+.dia.at{background:var(--dt)}.dia.hj{outline:2px solid var(--wa)}.dia.sel{outline:2px solid var(--bl)}.dia.fora{visibility:hidden}
 .dia .e{display:block;font-size:12px;line-height:1.15;margin-top:1px}.dia .p{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:var(--bl)}
 .nav{display:flex;align-items:center;justify-content:space-between;margin:8px 0}.nav b{display:block}.nav b::first-letter{text-transform:uppercase}
 .rgc{margin-bottom:10px}.rgc b{display:block;margin-bottom:4px}.rgg{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}.rgg span{background:var(--cd2);border-radius:8px;padding:5px 8px;font-size:14px}.rgg .tam{margin-right:2px}
@@ -66,19 +78,19 @@ label{display:block;margin-bottom:10px;font-size:14px;color:var(--mu)}label>*:no
 .pr{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--cd2)}.pr .pn{flex:1;min-width:0;overflow-wrap:anywhere}.pr button{flex:none;padding:6px 10px;font-weight:500}
 .add{display:flex;gap:8px;margin:10px 0 4px}.add input{flex:1;min-width:0}
 .leg{font-size:13px;color:var(--mu);margin:8px 0}
-#msg{background:var(--rd);color:#2c0605;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-weight:600}
+#msg{background:var(--rd);color:var(--or);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-weight:600}
 .det li{margin-bottom:4px}.det button{background:none;padding:0;text-align:left;font-weight:500;color:var(--tx);text-decoration:underline}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<div class="top"><h1>Mídias</h1><button class="go" id="novo">+ Novo</button></div>
+<div class="top"><h1>Mídias</h1><div class="dir"><select id="tema" title="Tema" aria-label="Tema"><option value="">🎨 Cinza</option><option value="branco">🎨 Branco</option><option value="preto">🎨 Preto</option></select><button class="go" id="novo">+ Novo</button></div></div>
 <div id="msg" hidden></div>
 <div class="tabs"><button id="tb1" class="on">Registro</button><button id="tb2">Resumo</button></div>
 
 <section id="s1">
 <div class="chips" id="chips"></div>
-<div class="row"><input id="q" class="q" type="search" placeholder="Buscar..."><select id="fs"></select><select id="fp"></select><select id="fr"><option value="">Nova ou repetida</option><option value="n">Experiência nova</option><option value="r">Já consumi antes</option></select><select id="fo"><option value="rec">Última atividade</option><option value="tit">Título</option><option value="tam">Tamanho</option><option value="ano">Ano (mais novo)</option><option value="nota">Nota (maior)</option></select></div>
+<div class="row"><input id="q" class="q" type="search" placeholder="Buscar..."><select id="fs"></select><select id="fp"></select><select id="fr"><option value="">Nova ou repetida</option><option value="n">Experiência nova</option><option value="r">Já consumi antes</option></select><select id="fo" class="so"><option value="rec">Última atividade</option><option value="tit">Título</option><option value="tam">Tamanho</option><option value="ano">Ano (mais novo)</option><option value="nota">Nota (maior)</option><option value="ini-d">Data inicial: mais recente primeiro</option><option value="ini-a">Data inicial: mais antiga primeiro</option><option value="fim-d">Data final (conclusão): mais recente primeiro</option><option value="fim-a">Data final (conclusão): mais antiga primeiro</option></select></div>
 <div class="vs" id="vs"><button id="vl">☰ Lista</button><button id="vg">▦ Galeria</button><button class="gtb" data-gt="p" title="Galeria pequena">P</button><button class="gtb" data-gt="m" title="Galeria média">M</button><button class="gtb" data-gt="g" title="Galeria grande">G</button></div>
 <div class="mu" id="cont"></div>
 <div id="lista"></div>
@@ -89,14 +101,17 @@ label{display:block;margin-bottom:10px;font-size:14px;color:var(--mu)}label>*:no
 <div class="pre" id="pre"></div>
 <div class="row"><label>De <input type="date" id="de"></label><label>Até <input type="date" id="ate"></label></div>
 <div class="cards"><div><b id="n1">0</b><small>terminados</small></div><div><b id="n2">0</b><small>abandonados</small></div><div><b id="n3">0</b><small>em andamento agora</small></div></div>
+<div class="rs"><div>
 <h3>Por tipo (no período)</h3><div class="tb" id="t1"></div>
 <small class="mu">Horas: só o que tem duração (livro = Kavita).</small>
 <h3>Tamanho dos terminados</h3><div class="tb" id="t2"></div>
+</div><div>
 <h3>Calendário</h3>
 <div class="nav"><button id="mp">‹</button><b id="mn"></b><button id="mx">›</button></div>
 <div class="cal" id="cal"></div>
 <div class="leg">Emoji = terminou · ponto azul = começou · verde = em andamento · borda amarela = hoje</div>
 <div class="det" id="det"></div>
+</div></div>
 </section>
 
 <dialog id="dlg"><form id="f" autocomplete="off">
@@ -148,6 +163,11 @@ const norm=s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 let ITENS=[],PLATS=[],REGUA=null,TAMS=['XP','P','M','G','XG','XXG'],F={tipo:'',st:'',pl:'',r:'',q:'',o:'rec'},EDIT=null,MANUAL=false,FOTO=null,TIRAR=false;
 const ler=(k,d,ok)=>{try{const v=localStorage.getItem(k);return ok.includes(v)?v:d}catch(e){return d}};
 const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const TEMAS={'':'#101418',branco:'#ffffff',preto:'#000000'};
+function tema(t){
+  if(!(t in TEMAS))t='';
+  if(t)document.documentElement.dataset.tema=t;else delete document.documentElement.dataset.tema;
+  document.querySelector('meta[name=theme-color]').content=TEMAS[t];$('#tema').value=t}
 let V=ler('midias.vista','l',['l','g']),GT=ler('midias.gtam','m',['p','m','g']);
 
 async function api(path,opt){const r=await fetch(path,opt);let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.erro)||('Erro '+r.status));return j}
@@ -175,12 +195,16 @@ function dur(it){
   if(it.tipo==='livro'){const p=[];if(it.paginas)p.push(it.paginas+' págs');if(it.kavita)p.push(fmtMin(it.kavita)+' no Kavita');return p.join(' · ')}
   return it.minutos?fmtMin(it.minutos):''}
 function chave(it){return it.fim||it.inicio||''}
+const SD={'ini-d':['inicio',-1],'ini-a':['inicio',1],'fim-d':['fim',-1],'fim-a':['fim',1]};
 const SK={tit:()=>0,ano:a=>-a.ano||0,nota:a=>-a.nota||0,tam:a=>-TAMS.indexOf(a.tamanho)};
 function filtrados(){
   const q=norm(F.q.trim());
   let l=ITENS.filter(it=>(!F.tipo||it.tipo===F.tipo)&&(!F.st||it.status===F.st)&&(!F.r||(F.r==='r')==!!it.revisto)&&(!F.pl||(F.pl==='sem'?!it.plataforma:'n:'+it.plataforma===F.pl))&&(!q||norm([it.titulo,it.criador,it.plataforma,it.ano,it.notas].join(' ')).includes(q)));
-  const K=SK[F.o];
-  if(K)l.sort((a,b)=>K(a)-K(b)||a.titulo.localeCompare(b.titulo,'pt')||(a.temporada||0)-(b.temporada||0));
+  const K=SK[F.o],D=SD[F.o];
+  if(D)l.sort((a,b)=>{const x=a[D[0]]||'',y=b[D[0]]||'';
+    if(!x!==!y)return x?-1:1;
+    return(x<y?-1:x>y?1:0)*D[1]||a.titulo.localeCompare(b.titulo,'pt')||(a.temporada||0)-(b.temporada||0)||a.id-b.id});
+  else if(K)l.sort((a,b)=>K(a)-K(b)||a.titulo.localeCompare(b.titulo,'pt')||(a.temporada||0)-(b.temporada||0));
   else l.sort((a,b)=>{const x=chave(a),y=chave(b);return(y>x)-(y<x)||b.id-a.id});
   return l}
 function miniatura(it){const t=T[it.tipo];return el('span',{class:'th'+(it.tipo==='album'||it.tipo==='podcast'?' sq':''),style:'--c:'+t.cor},it.foto?el('img',{src:'/foto/'+it.foto,alt:'',loading:'lazy'}):t.i)}
@@ -344,6 +368,7 @@ $('#fnota').replaceChildren(el('option',{value:''},'Sem nota'),...Array.from({le
 $('#fs').replaceChildren(el('option',{value:''},'Todos os status'),...ST.map(s=>el('option',{value:s},STN[s])));
 $('#pre').replaceChildren(...[['mes','Este mês'],['ant','Mês passado'],['ano','Este ano'],['tudo','Tudo']].map(([k,t])=>el('button',{onclick:()=>preset(k)},t)));
 $('#novo').onclick=()=>abre(null);
+$('#tema').onchange=e=>{tema(e.target.value);gravar('midias.tema',e.target.value)};
 $('#vl').onclick=()=>{V='l';gravar('midias.vista',V);render()};
 $('#vg').onclick=()=>{V='g';gravar('midias.vista',V);render()};
 for(const b of document.querySelectorAll('.gtb'))b.onclick=()=>{GT=b.dataset.gt;gravar('midias.gtam',GT);render()};
@@ -370,6 +395,7 @@ $('#de').onchange=()=>{P.de=$('#de').value;resumo()};$('#ate').onchange=()=>{P.a
 $('#mp').onclick=()=>{CAL.m--;if(CAL.m<0){CAL.m=11;CAL.y--}calendario()};
 $('#mx').onclick=()=>{CAL.m++;if(CAL.m>11){CAL.m=0;CAL.y++}calendario()};
 window.calc=calc;window.carrega=carrega;
+tema(ler('midias.tema','',['','branco','preto']));
 chips();preset('mes');carrega();
 </script>
 </body>

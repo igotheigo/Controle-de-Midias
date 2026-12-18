@@ -1,7 +1,7 @@
 # Notas de trabalho - Controle de Midias
 
 Arquivo vivo. Quem retomar (inclusive um Claude sem memoria) comeca por aqui. Atualizar a cada etapa: o que foi feito,
-o que deu certo, o que deu errado, o que falta. Ultima atualizacao: 17/12/2026 (noite, galeria pronta, falta entregar).
+o que deu certo, o que deu errado, o que falta. Ultima atualizacao: 17/12/2026 (noite, v6: ordenacao por data, temas, tela larga).
 
 ## Como retomar em 2 minutos
 1. Ler este arquivo e o `README.md`. Estado do codigo: `git log --oneline | head`.
@@ -12,10 +12,11 @@ o que deu certo, o que deu errado, o que falta. Ultima atualizacao: 17/12/2026 (
 ## Roadmap combinado (tabela de 3 niveis, 17/12/2026)
 | Nivel | Item | Estado |
 |---|---|---|
-| 1 Urgente | Galeria: imagens grandes com infos embaixo, alternando com a lista | FEITO no codigo (v5), falta entregar |
-| 1 | Tamanho da galeria P / M / G, escolha lembrada | FEITO no codigo (v5), falta entregar |
-| 1 | Ordenar por data inicial, data final e conclusao (cada uma crescente e decrescente) | a fazer (2a etapa) |
-| 1 | Dois temas novos: branco e preto total (o atual e cinza) | a fazer (3a etapa) |
+| 1 Urgente | Galeria: imagens grandes com infos embaixo, alternando com a lista | FEITO e entregue (v5) |
+| 1 | Tamanho da galeria P / M / G, escolha lembrada | FEITO e entregue (v5) |
+| 1 | Ordenar por data inicial, data final e conclusao (cada uma crescente e decrescente) | FEITO no codigo (v6): "conclusao" = data final; sem data vai para o fim |
+| 1 | Dois temas novos: branco e preto total (o atual e cinza) | FEITO no codigo (v6): select no topo, escolha lembrada |
+| 1 | Tela larga (16:9 no computador) usar o espaco lateral | FEITO no codigo (v6) |
 | 2 Importante | Filtro por nota e por ano | a fazer |
 | 2 | Resumo: media de nota por tipo e novo x repetido | a fazer |
 | 2 | Importar CSV (trazer o que ja existe no Anytype/planilha) | a fazer |
@@ -29,14 +30,14 @@ Resolvido (17/12): a "segunda coisa" do pedido de 14/12 foi descartada pelo Igor
 ## Feito (log)
 - 06/12 a 09/12: v1..v3 (tipos, regua de tamanho, foto, dados em /opt/midias-dados, plataformas, ano).
 - 14-15/12: v4 = nota 1-10 + marcacao "ja consumi antes" (revisto) + "Notas" virou "Observacoes". Testes: servidor, pagina, bloco (114 cenarios), mutacao.
-- 17/12 (noite): v5 no codigo: minificacao removida (index.html = fonte legivel), galeria Lista/Galeria com tamanhos P/M/G lembrados em localStorage (midias.vista, midias.gtam). Testes de pagina e servidor passam.
+- 17/12 (noite): v6 no codigo: ordenar por data inicial/final (4 opcoes no select de ordem; sem data vai para o fim), temas Cinza/Branco/Preto (select no topo, localStorage midias.tema, aplicado no <head> para nao piscar; testes conferem contraste >= 4,5 nos 3 temas), tela larga (>= 900 px: pagina ate 2400 px, lista em colunas, filtros numa linha, resumo em 2 colunas).
+- 17/12 (noite): v5 entregue (galeria) e rodou na VM. Detalhes: v5 no codigo: minificacao removida (index.html = fonte legivel), galeria Lista/Galeria com tamanhos P/M/G lembrados em localStorage (midias.vista, midias.gtam). Testes de pagina e servidor passam.
 - 17/12: v4 entregue; limite de 25 KB do bloco tirado: codigo no GitHub, bloco pequeno (1,2 KB) baixa `pacote/midias.tar.xz` de um commit fixo e confere o sha256.
   Igor colou na VM: "ATUALIZADO - Midias na versao ac7a5970", 5 registros antes e depois. FUNCIONOU.
 
 ## Em andamento agora
-- Galeria (etapa 1): codigo e testes de pagina prontos. Falta: (e) pacote + commit + push, bloco novo; (f) testar o bloco; (g) entregar ao Igor.
-  - [x] (a) notas  - [x] (b) sem minificar  - [x] (c) galeria  - [x] (d) testes  - [ ] (e) pacote/bloco  - [ ] (f) bloco testado  - [ ] (g) entregue
-- Proximo: etapa 2 (ordenar por data inicial/final/conclusao, cada uma crescente e decrescente), depois etapa 3 (temas branco e preto total).
+- v6 (ordenacao por data, temas branco/preto, tela larga): codigo e testes de pagina prontos. Falta: pacote + commit + push, bloco, teste do bloco, entregar.
+- Proximo: nivel 2 (filtro por nota e ano, resumo com medias, importar CSV, lixeira, botao de backup).
 
 ## O que deu certo / errado (licoes)
 - Certo: testar o bloco em terminal simulado (pty) com docker/curl falsos; mutacao (estragar um ponto por vez) acha buracos reais nos testes.
