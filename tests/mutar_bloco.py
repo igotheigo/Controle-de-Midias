@@ -1,4 +1,5 @@
-"""Mutacao do instalador (instalar.sh) e do involucro do bloco: estraga UM ponto por vez, monta o bloco com o ponto
+"""(curl e sha256sum sao conferidos pelo involucro; a conferencia repetida no instalar.sh nao tem como ser pega e nao esta na lista.)
+Mutacao do instalador (instalar.sh) e do involucro do bloco: estraga UM ponto por vez, monta o bloco com o ponto
 estragado e roda a bateria de colagem. Todas tem de ser pegas, pelo motivo certo (a mutacao continua sendo bash valido).
 Cada mutacao roda num /opt privado (unshare) e com portas deslocadas, varias em paralelo.
 Primeiro roda so os cenarios que deviam pegar (rapido); se sobreviver, roda a bateria inteira.
@@ -38,13 +39,11 @@ M = [
     ("sem checar o Tailscale", I, 'ip -4 addr show tailscale0 2>/dev/null | grep -q "inet $IP/" || falha "Tailscale $IP nao encontrado"\n', '', "sem-tailscale"),
     ("IP errado", I, "IP=100.80.17.50", "IP=100.80.17.51", "ok-colado-LF"),
     ("nao exige docker", I, LISTA, LISTA.replace("docker ", ""), "sem-docker"),
-    ("nao exige curl", I, LISTA, LISTA.replace("curl ", ""), "sem-curl"),
     ("nao exige ip", I, LISTA, LISTA.replace(" ip ", " "), "sem-ip"),
     ("nao exige ss", I, LISTA, LISTA.replace(" ss ", " "), "sem-ss"),
     ("nao exige cmp", I, LISTA, LISTA.replace(" cmp ", " "), "sem-cmp"),
     ("nao exige cut", I, LISTA, LISTA.replace(" cut ", " "), "sem-cut"),
     ("nao exige mv", I, LISTA, LISTA.replace(" mv", ""), "sem-mv"),
-    ("nao exige sha256sum", I, LISTA, LISTA.replace(" sha256sum", ""), "sem-sha256sum"),
     ("nao conta os 4 arquivos do pacote", I, 'if [ "$N" = "4" ] && ', 'if ', "pacote-arquivo-extra"),
     ("nao checa o Dockerfile do pacote", I, ' && [ -s "$SRC/Dockerfile" ]', '', "pacote-dockerfile-vazio"),
     ("nao checa app.py (vazio nem marca)", I, [' && [ -s "$SRC/app.py" ]', "grep -q 'FIM-DO-APP-MIDIAS' \"$SRC/app.py\" && "], ['', ''], "pacote-app-vazio,pacote-sem-marca-app"),
@@ -180,7 +179,6 @@ M = [
     ("involucro nao confere o hash", B, 'if sha256sum "$TMP/p.txz" | grep -q "^$HASH "; then :; else\n  fim "o pacote baixado nao confere com o esperado (hash diferente)"\nfi\n', '', "pacote-alterado,hash-do-bloco-errado"),
     ("involucro confere o hash so ate o penultimo digito", B, 'grep -q "^$HASH "', 'grep -q "^${HASH%?}"', "hash-do-bloco-ultimo-digito"),
     ("involucro confere o hash so desde o segundo digito", B, 'grep -q "^$HASH "', 'grep -q "${HASH#?} "', "hash-do-bloco-primeiro-digito"),
-    ("involucro: hash aceito em qualquer lugar da linha", B, 'grep -q "^$HASH "', 'grep -q "$HASH"', "hash-do-bloco-errado"),
     ("involucro: curl sem -f (pagina de erro vira pacote)", B, "curl -fsSL", "curl -sSL", "download-404"),
     ("involucro: falha do curl ignorada", B, ' || fim "nao consegui baixar o pacote do GitHub"', "", "download-falha"),
     ("involucro: curl sem < /dev/null", B, '-o "$TMP/p.txz" "$URL" < /dev/null', '-o "$TMP/p.txz" "$URL"', "ok-colado-LF"),

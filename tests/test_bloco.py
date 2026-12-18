@@ -318,10 +318,14 @@ class Bl(str):
     servido = None
 
 
+BASE = None   # o bloco que esta sendo testado (main); os blocos dos cenarios so trocam o hash dele
+
+
 def bloco_para(arq, servido=None):
-    """Bloco cujo hash e o do pacote feito com `arq`; o curl serve esse pacote (ou `servido`, se for diferente)."""
+    """O bloco em teste, com o hash do pacote feito com `arq`; o curl serve esse pacote (ou `servido`, se for diferente)."""
     gz = MB.empacota(arq)
-    b = Bl(MB.monta_bloco(gz))
+    antigo = re.search(r"(?m)^HASH=([0-9a-f]{64})$", BASE).group(1)
+    b = Bl(BASE.replace(antigo, hashlib.sha256(gz).hexdigest()))
     b.servido = gz if servido is None else servido
     return b
 
@@ -1182,6 +1186,8 @@ def main():
     bloco = Bl(open(alvo, encoding="ascii").read())
     bloco.servido = open(sys.argv[2], "rb").read() if len(sys.argv) > 2 else MB.pacote()
     confere(hashlib.sha256(bloco.servido).hexdigest() in bloco, "o hash que esta no bloco nao e o do pacote que o teste serve")
+    global BASE
+    BASE = bloco
     # os cenarios que montam pacotes estragados partem do instalador do pacote em teste, nao do arquivo em disco
     FONTES["instalar.sh"] = instalador_do_pacote(bloco.servido)
     so = os.environ.get("BLOCO_CENARIOS")
