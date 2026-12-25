@@ -37,11 +37,11 @@ $('#regua').onclick=e=>{if(!REGUA)return;
 
 /* lixeira */
 const fLixo=new Folha('#dx');let LIXO=[],DIAS=30;
-async function buscaLixo(){const r=await api('/api/lixeira');LIXO=r.itens;DIAS=r.dias;NLIXO=LIXO.length;$('#nlixo').textContent=NLIXO||'Vazia'}
+async function buscaLixo(){const r=await api('/api/lixeira');LIXO=r.itens;DIAS=r.dias;$('#nlixo').textContent=LIXO.length||'Vazia'}
 function listaLixo(){
   $('#dxl').hidden=!LIXO.length;$('#esvaziar').disabled=!LIXO.length;
   $('#dxd').textContent=LIXO.length?'O que você apaga fica aqui por '+DIAS+' dias, com a foto, e depois sai de vez.':'A lixeira está vazia. O que você apagar fica aqui por '+DIAS+' dias.';
-  const resta=it=>{const d=Math.max(0,Math.ceil(DIAS-(Date.now()-new Date(it.excluido.replace(' ','T')).getTime())/864e5));return d<1?'sai hoje':'sai em '+plural(d,'dia','dias')};
+  const resta=it=>it.restam<1?'sai hoje':'sai em '+plural(it.restam,'dia','dias');
   $('#dxl').replaceChildren(...LIXO.map(it=>el('div',{class:'linha mini lx','data-id':it.id},capa(it,'lixo'),el('span',{},nomeIt(it),el('small',{},T[it.tipo].s+', '+resta(it))),
     el('button',{type:'button',class:'txt volta','aria-label':'Restaurar '+it.titulo,onclick:async()=>{if(await restaura(it.id)){await buscaLixo();listaLixo();aviso('“'+it.titulo+'” voltou')}}},'Restaurar'))))}
 $('#lixeira').onclick=async e=>{const o=e.currentTarget;try{await buscaLixo();listaLixo();fLixo.abrir(o)}catch(x){aviso('Não consegui abrir a lixeira: '+x.message)}};

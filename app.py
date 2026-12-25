@@ -5,8 +5,11 @@ Dados em DATA (midias.db e fotos/). O limite de cima de cada faixa PERTENCE a fa
 import base64
 import csv
 import contextlib
+import gzip
+import hashlib
 import io
 import json
+import math
 import os
 import re
 import secrets
@@ -83,7 +86,7 @@ def texto(v, mx, nome, multi=False):
     if not isinstance(v, str):
         raise Erro("%s deve ser texto." % nome)
     v = v.replace("\r\n", "\n").replace("\r", "\n")
-    v = "".join(c for c in v if (c >= " " and c != "\x7f") or (multi and c == "\n"))
+    v = "".join(c for c in v if (c >= " " and c != "\x7f" and not "\ud800" <= c <= "\udfff") or (multi and c == "\n"))
     v = v.strip() if multi else " ".join(v.split())
     if len(v) > mx:
         raise Erro("%s passou de %d letras." % (nome, mx))
@@ -97,7 +100,7 @@ def inteiro(v, nome, mx, mn=0):
         raise Erro("%s invalido." % nome)
     if isinstance(v, float) and v.is_integer():
         v = int(v)
-    if isinstance(v, str) and v.strip().isascii() and v.strip().isdigit():
+    if isinstance(v, str) and v.strip().isascii() and v.strip().isdigit() and len(v.strip()) < 10:
         v = int(v.strip())
     if not isinstance(v, int) or v < 0 or v > mx or 0 < v < mn:
         raise Erro("%s invalido." % nome)
@@ -364,9 +367,16 @@ def exclui(i, definitivo=False):
             leva_foto(r["foto"], FOTOS, LIXEIRA)
 
 
+def restam(excluido):
+    """Dias ate sair de vez. Conta feita aqui: o relogio do container (UTC) nao e o do celular."""
+    dias = (time.time() - time.mktime(time.strptime(excluido, "%Y-%m-%d %H:%M:%S"))) / 86400
+    return min(DIAS_LIXEIRA, max(0, math.ceil(DIAS_LIXEIRA - dias)))
+
+
 def lixeira():
     with LOCK:
-        return [dict(item(r), excluido=r["excluido"]) for r in DB.execute("SELECT * FROM lixeira ORDER BY excluido DESC, id DESC")]
+        return [dict(item(r), excluido=r["excluido"], restam=restam(r["excluido"]))
+                for r in DB.execute("SELECT * FROM lixeira ORDER BY excluido DESC, id DESC")]
 
 
 def restaura(i):
@@ -546,6 +556,7 @@ R_FOTO = re.compile(r"^/api/midias/([0-9]{1,9})/foto$")
 R_LIXO = re.compile(r"^/api/lixeira/([0-9]{1,9})$")
 R_VOLTA = re.compile(r"^/api/lixeira/([0-9]{1,9})/restaurar$")
 R_ARQ = re.compile(r"^/(foto|lixeira)/([0-9]{1,9}-[0-9a-f]{8}\.(jpg|png|webp))$")
+TEXTOS = ("text/", "application/json", "application/manifest+json", "image/svg+xml")  # valem a pena comprimir
 MIME = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 CSP = ("default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -561,7 +572,7 @@ MANIFESTO = {
               {"src": "/icones/mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
     "shortcuts": [{"name": "Novo registro", "url": "/#novo"}, {"name": "Resumo", "url": "/#resumo"}],
 }
-# Rede primeiro; sem rede, a ultima copia da pagina. Registros e fotos nunca ficam guardados aqui.
+# Rede primeiro; sem rede (ou com ela pendurada), a ultima copia da pagina. Registros e fotos nunca ficam guardados aqui.
 SW = """const CASCA = 'midias-casca-1';
 const ARQ = ['/', '/manifest.webmanifest', '/icones/icone.svg', '/icones/icone-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CASCA).then((c) => c.addAll(ARQ))); self.skipWaiting(); });
@@ -571,10 +582,16 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || !ARQ.includes(u.pathname)) return;
-  e.respondWith(fetch(e.request).then((r) => {
-    if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(CASCA).then((k) => k.put(u.pathname, c))); }
-    return r;
-  }).catch(() => caches.match(u.pathname).then((r) => r || Response.error())));
+  const rede = fetch(e.request).then((r) => {
+    if (!r.ok) return r;
+    const c = r.clone();
+    return caches.open(CASCA).then((k) => k.put(u.pathname, c)).then(() => r, () => r);
+  });
+  const guardada = () => caches.match(u.pathname);
+  // com o Tailscale desligado o pedido nao falha, fica pendurado: depois de 2,5 s vale a copia
+  const demora = new Promise((ok) => setTimeout(ok, 2500)).then(guardada).then((r) => r || rede);
+  e.waitUntil(rede.catch(() => {}));
+  e.respondWith(Promise.race([rede, demora]).catch(() => guardada().then((r) => r || Response.error())));
 });
 """
 # ICONES: gerados por icones/gerar.py (nao editar a mao)
@@ -772,7 +789,10 @@ for _n, _b in ICONES.items():
 
 
 class H(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.0"
+    protocol_version = "HTTP/1.1"  # a mesma conexao serve varios pedidos: cada capa deixa de custar uma ida e volta a mais
+    disable_nagle_algorithm = True
+    wbufsize = 65536  # cabecalho e corpo saem juntos (o servidor esvazia no fim de cada pedido)
+    falta = 0  # bytes do pedido que ainda nao li
 
     def log_message(self, *a):
         pass
@@ -784,10 +804,43 @@ class H(BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def descarta(self):
+        """Le e joga fora o resto do pedido, para o cliente conseguir ler a resposta. Depois disso a conexao fecha."""
+        resto = min(self.falta, 16 * 1024 * 1024)
+        while resto > 0:
+            lido = self.rfile.read(min(65536, resto))
+            if not lido:
+                break
+            resto -= len(lido)
+        self.falta = 0
+
+    def fecha_se_sobrou(self):
+        if self.falta > 0 or self.headers.get("Transfer-Encoding"):
+            self.descarta()
+            self.send_header("Connection", "close")  # tambem faz o servidor encerrar esta conexao
+
     def enviar(self, code, ctype, body, cache="no-store", extra=()):
+        """Texto vai comprimido se o cliente aceita. Com cache no-cache vai um ETag: se nada mudou, a resposta e um 304 vazio."""
+        etag = None
+        if code == 200 and cache == "no-cache":
+            etag = 'W/"%s"' % hashlib.sha256(body).hexdigest()[:20]
+            if etag in (self.headers.get("If-None-Match") or ""):
+                code, body = 304, b""
+        zipa = len(body) > 1000 and ctype.startswith(TEXTOS) and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        if zipa:
+            body = gzip.compress(body, 5, mtime=0)
+        self.respondeu = True
         self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
+        self.fecha_se_sobrou()
+        if code != 304:
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+        if zipa:
+            self.send_header("Content-Encoding", "gzip")
+        if ctype.startswith(TEXTOS):
+            self.send_header("Vary", "Accept-Encoding")
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         for k, v in extra:
@@ -796,12 +849,14 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def arquivo(self, caminho, ctype, nome):
+        self.respondeu = True
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(os.path.getsize(caminho)))
         self.send_header("Content-Disposition", 'attachment; filename="%s"' % nome)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.fecha_se_sobrou()
         self.end_headers()
         with open(caminho, "rb") as f:
             while True:
@@ -810,8 +865,8 @@ class H(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(b)
 
-    def json(self, code, obj):
-        self.enviar(code, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+    def json(self, code, obj, cache="no-store"):
+        self.enviar(code, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode("utf-8"), cache)
 
     def corpo(self, limite):
         try:
@@ -819,15 +874,11 @@ class H(BaseHTTPRequestHandler):
         except ValueError:
             raise Erro("Faltou o tamanho do pedido.", 411)
         if n < 1 or n > limite:
-            resto = min(n, 16 * 1024 * 1024)  # descarta o corpo para o cliente ler a resposta
-            while resto > 0:
-                lido = self.rfile.read(min(65536, resto))
-                if not lido:
-                    break
-                resto -= len(lido)
             raise Erro("Pedido vazio ou grande demais.", 413)
         b = self.rfile.read(n)
+        self.falta = 0
         if len(b) != n:
+            self.close_connection = True
             raise Erro("Pedido incompleto.")
         return b
 
@@ -848,15 +899,15 @@ class H(BaseHTTPRequestHandler):
         if m == "GET":
             if p == "/":
                 with open(os.path.join(HERE, "index.html"), "rb") as f:
-                    return self.enviar(200, "text/html; charset=utf-8", f.read(), extra=(("Content-Security-Policy", CSP),))
+                    return self.enviar(200, "text/html; charset=utf-8", f.read(), "no-cache", (("Content-Security-Policy", CSP),))
             if p == "/health":
                 return self.enviar(200, "text/plain", b"ok")
             if p == "/api/midias":
-                return self.json(200, {"itens": lista()})
+                return self.json(200, {"itens": lista()}, "no-cache")
             if p == "/api/plataformas":
-                return self.json(200, {"plataformas": plataformas()})
+                return self.json(200, {"plataformas": plataformas()}, "no-cache")
             if p == "/api/regua":
-                return self.json(200, {"tamanhos": TAMANHOS, "regua": REGUA})
+                return self.json(200, {"tamanhos": TAMANHOS, "regua": REGUA}, "no-cache")
             if p == "/api/lixeira":
                 return self.json(200, {"itens": lixeira(), "dias": DIAS_LIXEIRA})
             if p == "/api/export.csv":
@@ -915,6 +966,13 @@ class H(BaseHTTPRequestHandler):
         raise Erro("Nao encontrado.", 404)
 
     def despacha(self):
+        self.respondeu = False
+        try:
+            self.falta = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self.falta = -1
+        if self.falta < 0:  # nao da para saber onde o pedido acaba
+            self.close_connection = True
         try:
             self.rota()
         except Erro as e:
@@ -922,16 +980,29 @@ class H(BaseHTTPRequestHandler):
                 self.json(e.code, {"erro": e.msg})
             except OSError:
                 pass
-        except OSError:
-            pass
+        except (ConnectionError, TimeoutError):  # o cliente foi embora
+            self.close_connection = True
         except Exception:
             traceback.print_exc()
+            if self.respondeu:  # caiu no meio da resposta: so resta cortar
+                self.close_connection = True
+                return
             try:
                 self.json(500, {"erro": "Erro interno."})
             except OSError:
                 pass
 
     do_GET = do_POST = do_PUT = do_DELETE = despacha
+
+
+class Servidor(ThreadingHTTPServer):
+    request_queue_size = 128
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        """Celular que troca de rede ou fecha a pagina derruba a conexao: isso nao e erro, nao vai para o log."""
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 def main():
@@ -941,10 +1012,8 @@ def main():
     except (OSError, sqlite3.Error) as err:
         print("ERRO: nao consegui abrir o banco em %s (%s)" % (DATA, err), flush=True)
         return 1
-    ThreadingHTTPServer.request_queue_size = 128
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+    srv = Servidor(("0.0.0.0", PORT), H)
     threading.Thread(target=ciclo_backup, daemon=True).start()
-    srv.daemon_threads = True
     signal.signal(signal.SIGTERM, lambda *a: threading.Thread(target=srv.shutdown).start())
     print("Midias no ar na porta %d" % PORT, flush=True)
     try:

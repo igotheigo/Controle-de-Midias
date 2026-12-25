@@ -738,7 +738,7 @@ def t_lixeira(s, img):
     confere(st == 200 and r == {"ok": True} and len(lista()) == n - 1 and a["id"] not in [i["id"] for i in lista()], "apagar tira da lista")
     confere(s.req("GET", "/foto/" + a["foto"])[0] == 404 and not os.path.exists(os.path.join(fotos, a["foto"])), "foto sai do endereco normal")
     l = itens()
-    confere(len(l) == 1 and {k: v for k, v in l[0].items() if k != "excluido"} == a and l[0]["excluido"][:4].isdigit(), "a lixeira guarda tudo igual: %s" % l)
+    confere(len(l) == 1 and {k: v for k, v in l[0].items() if k not in ("excluido", "restam")} == a and l[0]["restam"] == 30 and l[0]["excluido"][:4].isdigit(), "a lixeira guarda tudo igual: %s" % l)
     st, f, h = s.req("GET", "/lixeira/" + a["foto"], bruto=True)
     confere(st == 200 and f == img["png"] and h["Content-Type"] == "image/png", "a lixeira mostra a foto")
     confere("Vai e volta" not in s.req("GET", "/api/export.csv", bruto=True)[1].decode("utf-8"), "a planilha nao traz o que esta na lixeira")
@@ -822,6 +822,8 @@ def t_lixeira_partida(porta, img):
         confere(l == ["cortado", "novo"], "sai so o que passou de 30 dias: %s" % l)
         confere(sorted(os.listdir(j(data, "lixeira"))) == sorted([ids["cortado"]["foto"], ids["novo"]["foto"]]), "fotos da lixeira: %s" % os.listdir(j(data, "lixeira")))
         confere(os.listdir(j(data, "fotos")) == [ids["voltando"]["foto"]], "foto que estava voltando: %s" % os.listdir(j(data, "fotos")))
+        r = {i["titulo"]: i["restam"] for i in s.req("GET", "/api/lixeira")[1]["itens"]}
+        confere(r == {"cortado": 30, "novo": 1}, "dias que restam: %s" % r)
         # foto sumida nao impede restaurar
         os.remove(j(data, "lixeira", ids["novo"]["foto"]))
         confere(s.req("POST", "/api/lixeira/%d/restaurar" % ids["novo"]["id"], {})[0] == 200, "restaurar sem o arquivo da foto")
@@ -847,6 +849,78 @@ def t_app_celular(s):
     confere('rel="manifest" href="/manifest.webmanifest"' in pag and "/icones/apple-180.png" in pag, "a pagina aponta para o manifesto e os icones")
 
 
+def t_http(porta):
+    """Conexao reaproveitada, compressao, 304 e pedidos tortos que nao podem embaralhar o proximo."""
+    import gzip
+    import http.client
+    import socket
+    data = tempfile.mkdtemp(prefix="midias-http-")
+    s = Srv(data, porta).start()
+
+    def vai(k, m, c, b=None, h=None):
+        k.request(m, c, b, h or {})
+        r = k.getresponse()
+        return r, r.read()
+    try:
+        for i in range(12):
+            s.req("POST", "/api/midias", base(titulo="Item de numero %d" % i))
+        k = http.client.HTTPConnection("127.0.0.1", porta, timeout=5)
+        r, b = vai(k, "GET", "/api/midias")
+        meu = k.sock
+        confere(r.version == 11 and meu is not None and r.getheader("Content-Encoding") is None and len(json.loads(b)["itens"]) == 12, "sem pedir, vem sem compressao")
+        for c in ("/", "/api/midias", "/api/regua", "/api/export.csv", "/sw.js", "/manifest.webmanifest"):
+            puro = vai(k, "GET", c)[1]
+            r, z = vai(k, "GET", c, None, {"Accept-Encoding": "gzip, br"})
+            if len(puro) > 1000:
+                confere(r.getheader("Content-Encoding") == "gzip" and gzip.decompress(z) == puro and len(z) < len(puro) * .7 and "Accept-Encoding" in r.getheader("Vary"), "%s comprimido: %d de %d" % (c, len(z), len(puro)))
+            else:
+                confere(r.getheader("Content-Encoding") is None and z == puro, "%s pequeno vai como esta" % c)
+        for c in ("/", "/api/midias", "/api/plataformas", "/api/regua"):
+            r, b = vai(k, "GET", c)
+            e = r.getheader("ETag")
+            confere(e and r.getheader("Cache-Control") == "no-cache", "%s tem ETag" % c)
+            r, b = vai(k, "GET", c, None, {"If-None-Match": e, "Accept-Encoding": "gzip"})
+            confere(r.status == 304 and b == b"" and r.getheader("ETag") == e, "%s sem mudanca: 304" % c)
+            confere(vai(k, "GET", c, None, {"If-None-Match": 'W/"outro"'})[0].status == 200, "%s com ETag velho: 200" % c)
+        e = vai(k, "GET", "/api/midias")[0].getheader("ETag")
+        vai(k, "POST", "/api/midias", json.dumps(base(titulo="Mais um")), {"Content-Type": "application/json"})
+        r, b = vai(k, "GET", "/api/midias", None, {"If-None-Match": e})
+        confere(r.status == 200 and len(json.loads(b)["itens"]) == 13, "mudou a lista: vem inteira")
+        confere(k.sock is meu, "tudo na mesma conexao")
+        # pedido recusado sem ler o corpo: responde, avisa que fecha, e o corpo nunca vira outro pedido
+        r, b = vai(k, "POST", "/api/midias", b"DELETE /api/midias/1 HTTP/1.1\r\nHost: x\r\n\r\n", {"Content-Type": "text/plain"})
+        confere(r.status == 415 and r.getheader("Connection") == "close", "recusado sem ler: fecha a conexao")
+        r, b = vai(k, "DELETE", "/api/midias/1", b"x" * 50)
+        confere(r.status == 200 and r.getheader("Connection") == "close", "corpo que ninguem esperava: fecha")
+        for cab in ("Content-Length: -5", "Content-Length: abc", "Transfer-Encoding: chunked"):
+            q = socket.create_connection(("127.0.0.1", porta), 5)
+            q.sendall(("POST /api/midias HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n%s\r\n\r\nDELETE /api/midias/2 HTTP/1.1\r\nHost: x\r\n\r\n" % cab).encode())
+            tudo = b""
+            try:
+                while True:
+                    p = q.recv(65536)
+                    if not p:
+                        break
+                    tudo += p
+            except ConnectionError:
+                pass
+            q.close()
+            confere(tudo.count(b"HTTP/1.1 ") == 1 and b" 41" in tudo[:20], "%s: uma resposta so, de recusa: %r" % (cab, tudo[:40]))
+        confere(2 in [i["id"] for i in s.req("GET", "/api/midias")[1]["itens"]], "nada escondido no corpo foi executado")
+        # valores tortos sao recusados ou limpos, nunca 500
+        st, r, _ = s.req("POST", "/api/midias", b'{"tipo":"filme","titulo":"a\\ud800b","status":"fila"}', ctype="application/json")
+        confere(st == 201 and r["titulo"] == "ab", "letra quebrada sai do texto: %s %s" % (st, r))
+        confere(s.req("POST", "/api/midias", base(ano="9" * 5000))[0] == 400, "numero gigante recusado")
+        # erro de disco vira resposta, nao conexao cortada
+        a = s.req("POST", "/api/midias", base(titulo="Disco"))[1]
+        os.rename(os.path.join(data, "fotos"), os.path.join(data, "fotos-x"))
+        st, r, _ = s.req("POST", "/api/midias/%d/foto" % a["id"], b"\xff\xd8\xff" + b"0" * 50, ctype="image/jpeg")
+        os.rename(os.path.join(data, "fotos-x"), os.path.join(data, "fotos"))
+        confere(st == 500 and r["erro"] == "Erro interno.", "disco com defeito: %s %s" % (st, r))
+    finally:
+        s.stop()
+
+
 def main():
     img = imagens()
     data = tempfile.mkdtemp(prefix="midias-data-")
@@ -857,7 +931,7 @@ def main():
                          ("migracao", lambda: t_migracao(PORTA + 3)), ("migracao-v3", lambda: t_migracao_v3(PORTA + 3)), ("fotos", lambda: t_fotos(s, img)), ("csv", lambda: t_csv(s)),
                          ("concorrencia", lambda: t_concorrencia(s, img)), ("backup", lambda: t_backup(s, img)),
                          ("backup-poda", t_backup_poda), ("lixeira", lambda: t_lixeira(s, img)),
-                         ("lixeira-partida", lambda: t_lixeira_partida(PORTA + 3, img)), ("app-celular", lambda: t_app_celular(s))):
+                         ("lixeira-partida", lambda: t_lixeira_partida(PORTA + 3, img)), ("app-celular", lambda: t_app_celular(s)), ("http", lambda: t_http(PORTA + 4))):
             antes = len(falhas)
             fn()
             print("%-14s %s" % (nome, "ok" if len(falhas) == antes else "FALHOU"), flush=True)

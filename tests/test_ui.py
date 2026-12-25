@@ -3,6 +3,7 @@ Uso: python3 test_ui.py [pasta-para-capturas]   Saida 0 = tudo passou."""
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -539,6 +540,7 @@ def t_ficha_lixeira(g, s):
     g.espera("document.querySelector('.aviso.on')")
     d = [i for i in g.itens() if i["titulo"] == "Dark"][0]
     ok(d["status"] == "andamento" and d["inicio"] == "2026-12-07" and p.inner_text("#passo") == "Terminei hoje", "gravou o comeco")
+    time.sleep(.75)
     p.click("#passo")
     g.espera("document.querySelector('.aviso.on') && document.querySelector('.aviso').textContent.includes('Terminei')")
     d = [i for i in g.itens() if i["titulo"] == "Dark"][0]
@@ -836,6 +838,77 @@ def t_resumo(g):
     g.sem_erros("resumo")
 
 
+def t_robusto(nav, s, pasta):
+    """Rede caindo, pressa e uso prolongado: a tela nunca pode dizer uma coisa e o servidor outra."""
+    from PIL import Image
+    Image.effect_noise((4000, 6000), 30).convert("RGB").save(os.path.join(pasta, "camera.jpg"), quality=85)
+    g = Pg(nav, s, service_workers="block")
+    p = g.p
+    a = s.req("POST", "/api/midias", {"tipo": "filme", "titulo": "Robusto", "status": "pausado", "inicio": "2026-12-01"})[1]
+    g.recarrega()
+    st = lambda: [i["status"] for i in g.itens() if i["id"] == a["id"]]
+    # sem rede: o que apareceu na hora volta atras
+    g.ficha("Robusto")
+    p.route("**/api/**", lambda r: r.abort())
+    p.click("#passo")
+    g.espera("document.querySelector('.aviso.on') && document.querySelector('.aviso').textContent.includes('Não consegui salvar')")
+    ok("Pausado" in p.inner_text("#ficha") and st() == ["pausado"], "sem rede, o passo volta atras na tela")
+    p.click("#excluir")
+    g.espera("document.querySelector('.aviso') && document.querySelector('.aviso').textContent.includes('Não consegui apagar')")
+    ok("Robusto" in g.tits() and g.tits().count("Robusto") == 1, "sem rede, o item apagado volta para a lista")
+    p.unroute("**/api/**")
+    g.erros.clear()
+    g.recarrega()
+    # toque duplo nao pula dois passos
+    g.ficha("Robusto")
+    p.evaluate("() => { document.querySelector('#passo').click(); document.querySelector('#passo').click() }")
+    g.espera("document.querySelector('.aviso.on')")
+    ok(st() == ["andamento"], "toque duplo anda um passo so: %s" % st())
+    g.fecha("#dv")
+    # salvar enquanto a foto ainda esta sendo reduzida
+    p.click("#novo")
+    p.fill("#ftit", "Foto na pressa")
+    p.set_input_files("#ffoto", os.path.join(pasta, "camera.jpg"))
+    ok(p.evaluate("!!PREPARO"), "a foto ainda estava sendo reduzida")
+    g.salva()
+    g.espera("ITENS.some(i => i.titulo === 'Foto na pressa')")
+    ok(all(i["foto"] for i in g.itens() if i["titulo"] == "Foto na pressa"), "a foto escolhida na pressa foi junto")
+    # foto escolhida num formulario descartado nao cai no proximo
+    p.click("#novo")
+    p.set_input_files("#ffoto", os.path.join(pasta, "camera.jpg"))
+    p.evaluate("fForm.fechar(0, true); abreForm(ITENS.find(i => i.titulo === 'Robusto'))")
+    time.sleep(2.5)
+    ok(p.evaluate("!FOTO && !PREVIA") and p.locator("#fprev").count() == 0, "foto do formulario descartado nao vaza")
+    p.click("#fcanc")
+    g.parada()
+    # virou o mes com o app aberto
+    g.tela("resumo")
+    p.clock.set_system_time("2027-01-01T08:00:00-03:00")
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    ok(p.inner_text("#per-nome") == "Janeiro de 2027" and p.inner_text("#mn").lower() == "janeiro de 2027", "app aberto desde ontem acompanha o mes: %s" % p.inner_text("#per-nome"))
+    g.ctx.close()
+    # colecao grande: desenha aos poucos, e a conta continua certa
+    ids = [s.req("POST", "/api/midias", {"tipo": "jogo", "titulo": "Lote %03d" % i, "status": "fila"})[1]["id"] for i in range(200)]
+    g = Pg(nav, s, service_workers="block")
+    p = g.p
+    p.click("#chips [data-tipo=jogo]")
+    g.parada()
+    total = sum(i["tipo"] == "jogo" for i in g.itens())
+    ok(len(g.tits()) == 90 and p.inner_text("#cont").startswith("%d de" % total), "comeca com 90 e conta todos: %d, %s" % (len(g.tits()), p.inner_text("#cont")))
+    for _ in range(12):
+        p.evaluate("scrollTo(0, document.body.scrollHeight)")
+        time.sleep(.12)
+    ok(len(g.tits()) == total and len(set(g.tits())) == total and not p.is_visible("#resto"), "rolar completa a lista sem repetir: %d de %d" % (len(g.tits()), total))
+    p.fill("#q", "lote 19")
+    ok(sorted(g.tits()) == ["Lote %03d" % i for i in range(190, 200)], "a busca acha o que nao estava desenhado")
+    p.fill("#q", "")
+    ok(len(g.tits()) == 90, "limpar a busca volta ao primeiro lote")
+    g.sem_erros("robusto")
+    g.ctx.close()
+    for i in ids + [i["id"] for i in g.itens() if i["titulo"] in ("Robusto", "Foto na pressa")]:
+        s.req("DELETE", "/api/midias/%d?definitivo=1" % i)
+
+
 def t_temas(nav, s):
     n = 0
     for tema, fundo in (("branco", "rgb(255, 255, 255)"), ("preto", "rgb(0, 0, 0)")):
@@ -999,6 +1072,17 @@ def t_app(nav, s):
     p.goto(URL)
     p.wait_for_selector("#msg:not([hidden])", timeout=15000)
     ok(p.is_visible("h1"), "sem rede, a casca abre mesmo assim")
+    # Tailscale desligado: o pedido nao falha, fica pendurado
+    k = socket.socket()
+    k.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    k.bind(("127.0.0.1", T.PORTA))
+    k.listen(50)
+    t0 = time.time()
+    p.goto(URL, wait_until="commit")
+    ok(p.is_visible("h1") and time.time() - t0 < 6, "rede pendurada: abre pela copia (%.1f s)" % (time.time() - t0))
+    p.wait_for_selector("#msg:not([hidden])", timeout=20000)
+    ok("Tailscale" in p.inner_text("#msg"), "rede pendurada: avisa")
+    k.close()
     s.start()
     p.click("#denovo")
     g.espera("CARREGOU")
@@ -1020,7 +1104,7 @@ def main():
             nav = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
             g = Pg(nav, s, service_workers="block")
             for nome, fn in (("formulario", lambda: t_formulario(g, s, data, img, pasta)), ("lista", lambda: t_lista(g, s)), ("galeria", lambda: t_galeria(g)), ("ficha-lixeira", lambda: t_ficha_lixeira(g, s)),
-                             ("folhas", lambda: t_folhas(g)), ("plataformas", lambda: t_plataformas(g, s)), ("resumo", lambda: t_resumo(g)), ("temas", lambda: t_temas(nav, s)),
+                             ("folhas", lambda: t_folhas(g)), ("plataformas", lambda: t_plataformas(g, s)), ("resumo", lambda: t_resumo(g)), ("robusto", lambda: t_robusto(nav, s, pasta)), ("temas", lambda: t_temas(nav, s)),
                              ("telas", lambda: t_telas(nav, s)), ("app", lambda: t_app(nav, s))):
                 antes, t0 = len(falhas), time.time()
                 fn()

@@ -77,5 +77,5 @@ $('.janela').addEventListener('pointerdown',e=>{
   const largar=q=>{if(q.pointerId!==e.pointerId)return;for(const[n,f]of ev)j.removeEventListener(n,f);if(!pegou)return;
     const w=larguraMes(),v=r.vel(),alvo=MESX.x+projeta(v,.99),k=alvo>w*.4?-1:alvo<-w*.4?1:0;mudaMes(k,v);setTimeout(()=>{ARRASTOU=false})};
   const ev=[['pointermove',mover],['pointerup',largar],['pointercancel',largar]];for(const[n,f]of ev)j.addEventListener(n,f)});
-const sPer=seg($('#periodo'),[['mes','Mês','Este mês'],['ant','Anterior','Mês passado'],['ano','Ano','Este ano'],['tudo','Tudo','Desde o começo'],['datas','Datas','Escolher as datas']],'mes',preset);
+seg($('#periodo'),[['mes','Mês','Este mês'],['ant','Anterior','Mês passado'],['ano','Ano','Este ano'],['tudo','Tudo','Desde o começo'],['datas','Datas','Escolher as datas']],'mes',preset);
 $('#de').onchange=()=>{P.de=$('#de').value;resumo()};$('#ate').onchange=()=>{P.ate=$('#ate').value;resumo()};

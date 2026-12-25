@@ -4,11 +4,15 @@ let F={tipo:'',st:'',pl:'',r:'',n:'',a:'',q:'',o:ler('midias.ordem','rec',ORDENS
 let V=ler('midias.vista','l',['l','g']),GT=ler('midias.gtam','m',['p','m','g']);
 const NF={com:n=>n>0,sem:n=>!n,'10':n=>n>=10,'9':n=>n>=9,'8':n=>n>=8,'7':n=>n>=7,'6':n=>n>=6,'5-':n=>n>0&&n<=5};
 const VAL={rec:i=>i.fim||i.inicio,ini:i=>i.inicio,fim:i=>i.fim,nota:i=>i.nota,ano:i=>i.ano,tam:i=>i.tamanho?TAMS.indexOf(i.tamanho)+1:0};
-const porTitulo=(a,b)=>a.titulo.localeCompare(b.titulo,'pt')||(a.temporada||0)-(b.temporada||0);
+const ALFA=new Intl.Collator('pt');
+const porTitulo=(a,b)=>ALFA.compare(a.titulo,b.titulo)||(a.temporada||0)-(b.temporada||0);
+/* texto de busca de cada item, preparado uma vez so */
+const BUSCA=new WeakMap();
+function textoBusca(it){let t=BUSCA.get(it);if(t===undefined)BUSCA.set(it,t=norm([it.titulo,it.criador,it.plataforma,it.ano,it.notas].join(' ')));return t}
 /* quem nao tem o valor (sem data, sem nota) vai sempre para o fim, nos dois sentidos */
 function filtrados(){
   const q=norm(F.q.trim()),s=+F.d,v=VAL[F.o];
-  const l=ITENS.filter(it=>(!F.tipo||it.tipo===F.tipo)&&(!F.st||it.status===F.st)&&(!F.r||(F.r==='r')==!!it.revisto)&&(!F.n||NF[F.n](it.nota))&&(!F.a||(F.a==='sem'?!it.ano:String(it.ano)===F.a))&&(!F.pl||(F.pl==='sem'?!it.plataforma:'n:'+it.plataforma===F.pl))&&(!q||norm([it.titulo,it.criador,it.plataforma,it.ano,it.notas].join(' ')).includes(q)));
+  const l=ITENS.filter(it=>(!F.tipo||it.tipo===F.tipo)&&(!F.st||it.status===F.st)&&(!F.r||(F.r==='r')==!!it.revisto)&&(!F.n||NF[F.n](it.nota))&&(!F.a||(F.a==='sem'?!it.ano:String(it.ano)===F.a))&&(!F.pl||(F.pl==='sem'?!it.plataforma:'n:'+it.plataforma===F.pl))&&(!q||textoBusca(it).includes(q)));
   if(!v)return l.sort((a,b)=>porTitulo(a,b)*s);
   return l.sort((a,b)=>{const x=v(a)||0,y=v(b)||0;if(!x!==!y)return x?-1:1;return(x<y?1:x>y?-1:0)*s||(F.o==='rec'?b.id-a.id:porTitulo(a,b)||a.id-b.id)})}
 
@@ -30,13 +34,17 @@ const cartao=it=>el('button',{class:'gi','data-id':it.id,onclick:e=>abreFicha(it
 
 /* o mesmo item usa o mesmo pedaco da pagina: a capa nao pisca e da para ver cada um ir para o lugar novo */
 let NOS=new Map(),VOO=null;
+/* desenha aos poucos: comeca com LOTE itens e completa quando a rolagem chega perto do fim */
+const LOTE=90;let ATE=LOTE;
+const vigia=new IntersectionObserver(v=>{if(v.some(x=>x.isIntersecting)){ATE+=LOTE;render()}},{rootMargin:'1500px'});
+function refaz(anima){ATE=LOTE;render(anima)}                    // mudou filtro, busca ou ordem: volta ao primeiro lote
 function render(anima){
   const box=$('#lista'),l=filtrados(),antes=new Map();
-  const voa=anima&&!reduz()&&ITENS.length<=300&&!$('#s-midias').hidden;
+  const voa=!!anima&&!reduz()&&box.children.length<=300&&!$('#s-midias').hidden;
   if(voa)for(const e of box.children)if(e.dataset.id){const r=e.getBoundingClientRect();if(r.bottom>-300&&r.top<innerHeight+300)antes.set(e.dataset.id,r)}
   if(VOO){VOO.parar();VOO=null}
   const vistos=new Map();
-  for(const it of l){const k=V+JSON.stringify(it),v=NOS.get(it.id);vistos.set(it.id,v&&v.k===k?v:{k,e:V==='g'?cartao(it):linha(it)})}
+  for(const it of l.slice(0,ATE)){const k=V+JSON.stringify(it),v=NOS.get(it.id);vistos.set(it.id,v&&v.k===k?v:{k,e:V==='g'?cartao(it):linha(it)})}
   NOS=vistos;const nos=[...vistos.values()].map(v=>v.e);
   for(const e of nos){e.style.transform='';e.style.transformOrigin=''}
   $('#cont').textContent=!CARREGOU?'\u00a0':l.length===ITENS.length?plural(l.length,'item','itens'):l.length+' de '+plural(ITENS.length,'item','itens');
@@ -46,6 +54,7 @@ function render(anima){
   $('#gtam').hidden=V!=='g';
   if(!l.length&&CARREGOU)nos.push(vazio());
   box.replaceChildren(...nos);ativos();
+  vigia.disconnect();$('#resto').hidden=l.length<=ATE;if(l.length>ATE)vigia.observe($('#resto'));
   if(!voa)return;
   const voos=[];
   for(const e of nos){const a=antes.get(e.dataset.id);if(!e.dataset.id)continue;
@@ -64,7 +73,7 @@ function vazio(){
 function chips(){
   const n={};for(const i of ITENS)n[i.tipo]=(n[i.tipo]||0)+1;
   const ops=[['','Tudo',ITENS.length],...TIPOS.map(t=>[t[0],t[2],n[t[0]]||0])],aqui=TELA==='midias';
-  const vai=id=>()=>{if(TELA!=='midias')location.hash='midias';F.tipo=id;chips();render(true)};
+  const vai=id=>()=>{if(TELA!=='midias')location.hash='midias';F.tipo=id;chips();refaz(true)};
   const pos=$('#chips').scrollLeft,foco=document.activeElement&&document.activeElement.dataset.tipo,onde=document.activeElement&&document.activeElement.parentNode&&document.activeElement.parentNode.id;
   $('#chips').replaceChildren(...ops.map(([id,t])=>el('button',{class:'pil','data-tipo':id||'tudo','aria-pressed':String(F.tipo===id),onclick:vai(id)},id&&ic(id),t)));$('#chips').scrollLeft=pos;
   $('#lado').replaceChildren(...ops.map(([id,t,q])=>el('button',{'data-tipo':id||'tudo','aria-current':aqui&&F.tipo===id?'true':null,onclick:vai(id)},ic(id||'galeria'),el('span',{},t),q>0&&el('small',{},q))));
@@ -86,21 +95,20 @@ function ativos(){
   const l=SELS.filter(([,k])=>F[k]),n=$('#nfil');n.hidden=!l.length;n.textContent=l.length;$('#limpar').disabled=!l.length;
   $('#filtrar').setAttribute('aria-label',l.length?'Filtrar, '+plural(l.length,'filtro ligado','filtros ligados'):'Filtrar');
   $('#ativos').replaceChildren(...l.map(([i,k])=>{const t=$(i).selectedOptions[0].textContent.replace(/ \(\d+\)$/,''),nome=k==='n'&&/^\d/.test(t)?'Nota '+t:t;
-    return el('button',{class:'pil','aria-label':'Tirar o filtro '+nome,onclick:()=>{F[k]='';poeSels();render(true)}},nome,ic('x'))}));
+    return el('button',{class:'pil','aria-label':'Tirar o filtro '+nome,onclick:()=>{F[k]='';poeSels();refaz(true)}},nome,ic('x'))}));
   const o=ORDENS.find(o=>o[0]===F.o);$('#ordem-nome').textContent=o[1];$('#ordem').setAttribute('aria-label','Ordenar por: '+o[1]+', '+o[F.d==='1'?2:3])}
-function limpaFiltros(){for(const[,k]of SELS)F[k]='';F.tipo='';F.q='';$('#q').value='';poeSels();chips();render(true)}
-for(const[i,k]of SELS)$(i).onchange=e=>{F[k]=e.target.value;render(true)};
+function limpaFiltros(){for(const[,k]of SELS)F[k]='';F.tipo='';F.q='';$('#q').value='';poeSels();chips();refaz(true)}
+for(const[i,k]of SELS)$(i).onchange=e=>{F[k]=e.target.value;refaz(true)};
 $('#filtrar').onclick=e=>fFiltro.abrir(e.currentTarget);
-$('#limpar').onclick=()=>{for(const[,k]of SELS)F[k]='';poeSels();render(true)};
-$('#q').oninput=e=>{F.q=e.target.value;render()};
+$('#limpar').onclick=()=>{for(const[,k]of SELS)F[k]='';poeSels();refaz(true)};
+$('#q').oninput=e=>{F.q=e.target.value;refaz()};
 $('#q').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 
 /* ordem e vista */
-let sSentido;
 function poeOrdem(){
   const o=ORDENS.find(o=>o[0]===F.o);
-  $('#fo').replaceChildren(...ORDENS.map(([v,t])=>el('button',{type:'button',class:'linha',role:'radio','data-v':v,'aria-checked':String(F.o===v),onclick:()=>{F.o=v;gravar('midias.ordem',v);poeOrdem();$('#fo [data-v='+v+']').focus({preventScroll:true});render(true)}},el('span',{},t),F.o===v&&ic('certo'))));
-  sSentido=seg($('#fd'),[['1',o[2]],['-1',o[3]]],F.d,v=>{F.d=v;gravar('midias.sentido',v);render(true)})}
+  $('#fo').replaceChildren(...ORDENS.map(([v,t])=>el('button',{type:'button',class:'linha',role:'radio','data-v':v,'aria-checked':String(F.o===v),onclick:()=>{F.o=v;gravar('midias.ordem',v);poeOrdem();$('#fo [data-v='+v+']').focus({preventScroll:true});refaz(true)}},el('span',{},t),F.o===v&&ic('certo'))));
+  seg($('#fd'),[['1',o[2]],['-1',o[3]]],F.d,v=>{F.d=v;gravar('midias.sentido',v);refaz(true)})}
 $('#ordem').onclick=e=>{poeOrdem();fOrdem.abrir(e.currentTarget)};
-seg($('#vista'),[['l',ic('lista'),'Lista'],['g',ic('galeria'),'Galeria']],V,v=>{V=v;gravar('midias.vista',v);render(true)});
+seg($('#vista'),[['l',ic('lista'),'Lista'],['g',ic('galeria'),'Galeria']],V,v=>{V=v;gravar('midias.vista',v);refaz(true)});
 seg($('#gtam'),[['p','P','Capas pequenas'],['m','M','Capas médias'],['g','G','Capas grandes']],GT,v=>{GT=v;gravar('midias.gtam',v);render(true)});

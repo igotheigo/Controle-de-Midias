@@ -1,7 +1,7 @@
 # Notas de trabalho - Controle de Midias
 
 Arquivo vivo. Quem retomar (inclusive um Claude sem memoria) comeca por aqui. Atualizar a cada etapa: o que foi feito,
-o que deu certo, o que deu errado, o que falta. Ultima atualizacao: 25/12/2026 (v8: visual novo pelo APPLE.md, lixeira, app no celular).
+o que deu certo, o que deu errado, o que falta. Ultima atualizacao: 25/12/2026 (v8.1: revisao do codigo inteiro, defeitos e desempenho).
 
 ## Como retomar em 2 minutos
 1. Ler `CLAUDE.md` (regras), `APPLE.md` (visual), este arquivo e o `README.md`. Estado do codigo: `git log --oneline | head`.
@@ -28,6 +28,9 @@ Resolvido (17/12): "filtro de conclusao" = STATUS (terminado/abandonado), o filt
 Resolvido (17/12): a "segunda coisa" do pedido de 14/12 foi descartada pelo Igor (ignorar).
 
 ## Feito (log)
+- 25/12 (manha): v8.1 = revisao geral pedida pelo Igor. Cada suspeita foi reproduzida antes de mexer.
+  Defeitos corrigidos: sem rede, a tela mostrava como salvo/apagado o que nao foi; foto escolhida logo antes de Salvar nao ia junto; foto de um formulario descartado caia no proximo; app nao abria com o Tailscale desligado (pedido pendurado: agora 2,5 s e usa a copia, aviso em ~12 s); lixeira dizia 31 dias (UTC x hora local); toque duplo podia andar dois passos; "Mes" ficava velho com o app aberto; erro de disco cortava a conexao; caractere quebrado e numero gigante davam erro 500.
+  Desempenho: gzip, ETag/304, conexao reaproveitada (HTTP/1.1), lista em lotes de 90, busca pre-calculada. Medido com 2.000 registros em celular simulado: abrir 3,9 -> 0,5 s, busca ~190 -> ~12 ms por letra, lista 907 -> 84 KB.
 - 25/12: v8 = visual refeito inteiro pelo `APPLE.md` (pedido do Igor; ele escolheu: neutro com a cor vindo das capas; temas Branco, Preto e Automatico, sem o Cinza; icones de linha no lugar dos emojis; junto a lixeira com Desfazer e o app no celular; importar CSV ficou para depois).
   Celular: barra de vidro embaixo (Midias, Resumo, Ajustes) e botao +. Computador: coluna do lado com os tipos. Tocar num item abre a ficha pintada com a cor da capa; Editar abre o formulario. Folhas puxam com o dedo. Calendario com as capas, muda de mes arrastando.
   Servidor: tabela `lixeira` + pasta `lixeira/` (fotos), `GET/DELETE /api/lixeira`, `POST /api/lixeira/ID/restaurar`, `DELETE /api/lixeira/ID`, `DELETE /api/midias/ID?definitivo=1` (o instalador usa), manifesto, `sw.js` e icones. user_version 4. Voltar para a v7 funciona (ela ignora a tabela nova).
@@ -40,7 +43,7 @@ Resolvido (17/12): a "segunda coisa" do pedido de 14/12 foi descartada pelo Igor
   Igor colou na VM: "ATUALIZADO - Midias na versao ac7a5970", 5 registros antes e depois. FUNCIONOU.
 
 ## Em andamento agora
-- v8: pacote no commit a92e66e (sha256 0b009d60...), bloco ENTREGUE ao Igor em 25/12; falta ele contar o que apareceu. Testes: servidor, pagina, bloco (114 cenarios), mutacao do servidor (139) e do bloco (139), todas pegas; dados da v7 abertos na v8 e de volta na v7. NAO testado: docker de verdade e o celular dele (Moto G56, navegador Hermit).
+- v8.1 (inclui a v8): testes do servidor, da pagina e do bloco OK. O Igor ainda nao contou se colou a v8. NAO testado: docker de verdade e o celular dele (Moto G56, Hermit).
 - App no celular precisa do https (bloco https/https-servicos-bloco.txt do Projeto, porta do servico com um 2 na frente); sem ele so cria atalho.
 - Proximo: importar CSV (com previa e confirmacao), depois o nivel 3 (generos/etiquetas, varias passagens, meta anual, edicao em lote).
 - Fonte da verdade = este repositorio. As copias do codigo no Projeto SERVIDOR (pasta midias/) sao antigas; la so as NOTAS e o bloco ficam em dia.

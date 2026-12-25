@@ -152,6 +152,18 @@ M = [
     ("foto da lixeira sai da pasta errada", 'FOTOS if a.group(1) == "foto" else LIXEIRA', "FOTOS"),
     ("icones com tipo errado", 'if _n.endswith(".svg") else "image/png"', 'if _n.endswith(".svg") else "image/gif"'),
     ("manifesto sem icone mascarado", ', "purpose": "maskable"', ""),
+    ("sem compressao", 'body = gzip.compress(body, 5, mtime=0)', "zipa = False"),
+    ("comprime para quem nao pediu", ' and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()', ""),
+    ("sem 304", 'if etag in (self.headers.get("If-None-Match") or ""):', "if False:"),
+    ("304 sempre", 'if etag in (self.headers.get("If-None-Match") or ""):', 'if self.headers.get("If-None-Match"):'),
+    ("volta para uma conexao por pedido", 'protocol_version = "HTTP/1.1"', 'protocol_version = "HTTP/1.0"'),
+    ("nao fecha quando sobra corpo", 'if self.falta > 0 or self.headers.get("Transfer-Encoding"):', "if False:"),
+    ("tamanho torto nao fecha", "        if self.falta < 0:  # nao da para saber onde o pedido acaba\n            self.close_connection = True\n", ""),
+    ("corpo lido conta como sobra", "        b = self.rfile.read(n)\n        self.falta = 0\n", "        b = self.rfile.read(n)\n"),
+    ("letra quebrada passa", ' and not "\\ud800" <= c <= "\\udfff"', ""),
+    ("numero gigante passa", " and len(v.strip()) < 10", ""),
+    ("dias que restam sem teto de 30", "min(DIAS_LIXEIRA, max(0, math.ceil(DIAS_LIXEIRA - dias)))", "max(0, math.ceil(DIAS_LIXEIRA - dias)) + 1"),
+    ("erro de disco corta a conexao", "except (ConnectionError, TimeoutError):  # o cliente foi embora", "except OSError:"),
 ]
 
 

@@ -9,7 +9,7 @@ function vaiPara(t,primeira){
   scrollTo(0,ROLOU[t]||0);borda();if(!primeira)$('#s-'+t+' h1').focus({preventScroll:true})}
 function rota(primeira){
   const h=location.hash.slice(1);
-  if(h==='novo'){history.replaceState(null,'','#midias');vaiPara('midias',primeira);abreForm(null);return}
+  if(h==='novo'){history.replaceState(null,'','#midias');vaiPara('midias',primeira===true);abreForm(null);return}
   vaiPara(['resumo','ajustes'].includes(h)?h:'midias',primeira===true)}
 addEventListener('hashchange',rota);
 /* tocar na aba em que ja se esta volta ao topo */
@@ -21,7 +21,7 @@ document.addEventListener('touchstart',()=>{},{passive:true});   // liga o :acti
 let PEDIDO=0;
 async function carrega(){
   const n=++PEDIDO;
-  try{const[a,pl,b]=await Promise.all([api('/api/midias'),api('/api/plataformas'),REGUA?null:api('/api/regua')]);
+  try{const[a,pl,b]=await Promise.all([api('/api/midias',{},9000),api('/api/plataformas',{},9000),REGUA?null:api('/api/regua',{},9000)]);
     if(n!==PEDIDO)return;                                        // chegou uma resposta mais nova
     ITENS=a.itens;PLATS=pl.plataformas;if(b){REGUA=b.regua;TAMS=b.tamanhos}
     const primeira=!CARREGOU;CARREGOU=true;falhou('');$('#nplat').textContent=PLATS.length||'';tudo(!primeira);if(fPlat.aberta)listaPlat();
@@ -29,7 +29,10 @@ async function carrega(){
   catch(e){if(n!==PEDIDO)return;falhou('Não consegui falar com o servidor: '+e.message+'.');if(!CARREGOU)$('#lista').replaceChildren();else render()}}
 $('#denovo').onclick=carrega;
 /* voltou para o app: busca o que mudou em outro aparelho, sem mexer no que esta aberto */
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&CARREGOU&&!PILHA.length)carrega()});
+let DIA=hojeISO();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;
+  if(DIA!==hojeISO()){const d=new Date();if(CAL.sel===DIA)CAL={y:d.getFullYear(),m:d.getMonth(),sel:hojeISO()};DIA=hojeISO();if(P.k!=='datas')preset(P.k)}   // app aberto desde ontem
+  if(CARREGOU&&!PILHA.length)carrega()});
 $('#fs').replaceChildren(el('option',{value:''},'Todos os status'),...ST.map(s=>el('option',{value:s},STN[s])));
 window.calc=calc;window.carrega=carrega;
 tema();opcoes();rota(true);preset('mes');

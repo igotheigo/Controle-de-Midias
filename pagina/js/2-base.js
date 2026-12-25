@@ -45,12 +45,14 @@ const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCas
 const plural=(n,um,mais)=>n+' '+(n===1?um:mais);
 const nomeIt=it=>it.titulo+(it.temporada?' · T'+it.temporada:'');
 
-let TELA='midias',ITENS=[],PLATS=[],REGUA=null,TAMS=['XP','P','M','G','XG','XXG'],NLIXO=0,CARREGOU=false;
+let TELA='midias',ITENS=[],PLATS=[],REGUA=null,TAMS=['XP','P','M','G','XG','XXG'],CARREGOU=false;
 const ler=(k,d,ok)=>{try{const v=localStorage.getItem(k);return!ok||ok.includes(v)?v||d:d}catch(e){return d}};
 const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-async function api(path,opt){
-  let r;try{r=await fetch(path,opt)}catch(e){throw new Error('sem conexão. Confira a internet e o Tailscale')}
-  let j=null;try{j=await r.json()}catch(e){}
+/* com o Tailscale desligado o pedido nao falha, fica pendurado: por isso o limite de espera */
+async function api(path,opt,limite=15000){
+  let r,j=null;
+  try{r=await fetch(path,{...opt,signal:AbortSignal.timeout(limite)})}catch(e){throw new Error(e.name==='TimeoutError'?'o servidor não respondeu. Confira o Tailscale':'sem conexão. Confira a internet e o Tailscale')}
+  try{j=await r.json()}catch(e){if(r.ok)throw new Error('a resposta veio cortada')}
   if(!r.ok)throw new Error((j&&j.erro)||('erro '+r.status));return j}
 const env=(p,m,b)=>api(p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 function falhou(t){const m=$('#msg');m.firstElementChild.textContent=t||'';m.hidden=!t}
