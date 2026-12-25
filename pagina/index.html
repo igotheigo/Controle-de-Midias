@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="branco">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="Filmes, séries, jogos, álbuns, livros e podcasts que passaram por aqui.">
+<script>try{var t=localStorage.getItem("midias.tema");if(t!=="branco"&&t!=="preto")t=matchMedia("(prefers-color-scheme: dark)").matches?"preto":"branco";document.documentElement.dataset.tema=t}catch(e){}</script>
+<title>Mídias</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icones/apple-180.png">
+<style>
+@@ESTILO@@
+</style>
+</head>
+<body>
+<div id="topo" aria-hidden="true"><b></b></div>
+<nav id="barra" aria-label="Telas">
+<strong id="nome-lado">Mídias</strong>
+<div class="abas vidro"><a href="#midias" data-tela="midias"><i data-ic="galeria"></i>Mídias</a><a href="#resumo" data-tela="resumo"><i data-ic="resumo"></i>Resumo</a><a href="#ajustes" data-tela="ajustes"><i data-ic="ajustes"></i>Ajustes</a></div>
+<div id="lado" role="group" aria-label="Tipos"></div>
+<button id="novo" aria-label="Novo registro"><i data-ic="mais"></i><span>Novo registro</span></button>
+</nav>
+<main>
+<div id="msg" role="alert" hidden><span></span><button class="bt" id="denovo">Tentar de novo</button></div>
+
+<section id="s-midias" class="tela">
+<div class="cab-tela"><h1 tabindex="-1">Mídias</h1><p id="cont" aria-live="polite">&nbsp;</p></div>
+<div class="barra-lista">
+<div class="ferramentas"><label class="busca"><i data-ic="busca"></i><span class="so-leitor">Buscar</span><input id="q" type="search" placeholder="Título, autor, plataforma, ano" enterkeyhint="search" autocomplete="off"></label><button class="redondo" id="filtrar" aria-label="Filtrar"><i data-ic="filtro"></i><b id="nfil" hidden></b></button></div>
+<div class="fila" id="chips" role="group" aria-label="Tipos"></div>
+<div class="vista"><button id="ordem" aria-haspopup="dialog"><i data-ic="ordem"></i><span id="ordem-nome"></span></button><div id="gtam" aria-label="Tamanho das capas"></div><div id="vista" aria-label="Lista ou galeria"></div></div>
+</div>
+<div id="ativos"></div>
+<div id="lista"></div>
+</section>
+
+<section id="s-resumo" class="tela pilha" hidden>
+<div class="cab-tela" style="margin-bottom:0"><h1 tabindex="-1">Resumo</h1><p id="per-nome"></p></div>
+<div id="periodo" class="cheio" aria-label="Período"></div>
+<div id="datas" hidden><label class="linha"><span>De</span><input type="date" id="de"></label><label class="linha"><span>Até</span><input type="date" id="ate"></label></div>
+<div class="numeros"><div><b id="n1">0</b><small>terminados</small></div><div><b id="n2">0</b><small>abandonados</small></div><div><b id="n3">0</b><small>em andamento</small></div></div>
+<div id="estante" class="prateleira"></div>
+<div class="colunas">
+<div class="pilha" id="tabelas">
+<h3>Por tipo</h3><div class="grupo tb" id="t1"></div><p class="dica">As horas somam só o que tem duração. Livro conta o tempo do Kavita.</p>
+<h3>Tamanho dos terminados</h3><div class="grupo tb" id="t2"></div>
+<h3>Experiência e nota dos terminados</h3><div class="grupo tb" id="t3"></div><p class="dica">A nota média conta só quem tem nota.</p>
+</div>
+<div><div class="cartao">
+<div class="mes-cab"><h3 id="mn" aria-live="polite"></h3><button class="redondo" id="mp" aria-label="Mês anterior"><i data-ic="esq"></i></button><button class="redondo" id="mx" aria-label="Próximo mês"><i data-ic="dir"></i></button></div>
+<div class="semana" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
+<div class="janela"><div class="tira" id="cal"></div></div>
+<p class="dica" style="margin-top:.6rem">Capa: terminou. Ponto: começou. Fundo: em andamento.</p>
+<div id="det"></div>
+</div></div>
+</div>
+</section>
+
+<section id="s-ajustes" class="tela" hidden>
+<div class="cab-tela"><h1 tabindex="-1">Ajustes</h1></div>
+<div class="pilha">
+<h3>Aparência</h3>
+<div class="grupo"><div class="escolha"><span>Tema</span><div id="tema" class="cheio" aria-label="Tema"></div></div>
+<label class="linha chave"><span>Reduzir transparência<small>Troca o vidro por fundo liso</small></span><input type="checkbox" id="semvidro" role="switch"></label>
+<label class="linha chave"><span>Reduzir movimento<small>Telas aparecem sem deslizar</small></span><input type="checkbox" id="calmo" role="switch"></label></div>
+<h3>Organizar</h3>
+<div class="grupo"><button class="linha" id="plat"><i data-ic="plat"></i><span>Plataformas</span><small id="nplat"></small><i data-ic="dir" class="fim"></i></button>
+<button class="linha" id="regua"><i data-ic="regua"></i><span>Régua de tamanhos</span><i data-ic="dir" class="fim"></i></button>
+<button class="linha" id="lixeira"><i data-ic="lixeira"></i><span>Lixeira</span><small id="nlixo"></small><i data-ic="dir" class="fim"></i></button></div>
+<h3>Seus dados</h3>
+<div class="grupo"><a class="linha" href="/api/backup.zip" download><i data-ic="caixa"></i><span>Backup completo<small>Banco e fotos, num arquivo .zip</small></span><i data-ic="baixa" class="fim"></i></a>
+<a class="linha" href="/api/export.csv" download><i data-ic="planilha"></i><span>Baixar planilha<small>Todos os registros, num arquivo .csv</small></span><i data-ic="baixa" class="fim"></i></a></div>
+<h3 id="app-tit">App</h3>
+<div class="grupo" id="app"><button class="linha" id="instalar" hidden><i data-ic="celular"></i><span>Instalar neste aparelho<small>Ícone próprio e tela cheia</small></span></button><p class="linha" id="app-dica"></p></div>
+</div>
+</section>
+</main>
+
+<dialog id="dv" class="folha-tela modal" aria-label="Ficha"><div class="folha" tabindex="-1" autofocus><div class="pega"><i></i></div><div class="cab"><button type="button" class="redondo" data-fecha aria-label="Fechar"><i data-ic="x"></i></button><h2></h2><button type="button" class="txt" id="veditar">Editar</button></div><div class="corpo"><div class="ficha" id="ficha"></div></div></div></dialog>
+
+<dialog id="dlg" class="folha-tela modal" aria-labelledby="fhd"><form id="f" class="folha" tabindex="-1" autofocus autocomplete="off" novalidate><div class="pega"><i></i></div><div class="cab"><button type="button" class="txt leve" data-fecha id="fcanc">Cancelar</button><h2 id="fhd">Novo registro</h2><button class="txt" id="fsalvar">Salvar</button></div>
+<div class="corpo pilha">
+<p class="err" id="ferr" role="alert"></p>
+<div class="tipos" id="ftipo" role="radiogroup" aria-label="Tipo"></div>
+<div class="rosto"><div><label class="capa-campo"><input id="ffoto" class="so-leitor" type="file" accept="image/*"><span class="capa" id="fcapa"></span></label><button type="button" class="txt leve" id="frem" hidden>Tirar foto</button></div>
+<div class="grupo"><label class="solto"><span>Título</span><input id="ftit" maxlength="200" autocapitalize="sentences"></label><label class="solto"><span id="fcrl">Criador</span><input id="fcri" maxlength="120" autocapitalize="words"></label><label class="solto"><span>Ano</span><input id="fano" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label></div></div>
+<div class="grupo"><div class="linha"><span id="lst">Status</span><span class="sel"><select id="fst" aria-labelledby="lst"></select></span></div>
+<label class="linha"><span>Início</span><input id="fini" type="date"></label><label class="linha"><span>Fim</span><input id="ffim" type="date"></label>
+<label class="linha chave"><span>Já consumi antes<small>Desligado: experiência nova</small></span><input id="frev" type="checkbox" role="switch"></label>
+<label class="linha nota-campo"><span>Nota</span><output id="fnotav" for="fnota"></output><input id="fnota" type="range" min="0" max="10" step="1" value="0"></label></div>
+<div class="grupo"><div class="linha"><span id="lpl">Plataforma</span><span class="sel"><select id="fpla" aria-labelledby="lpl"></select></span></div>
+<label class="linha" data-so="serie"><span>Temporada</span><input id="ftemp" type="number" min="1" max="999" inputmode="numeric" placeholder="1"></label>
+<div class="linha" data-no="livro"><span>Duração</span><input id="fh" type="number" min="0" max="9999" inputmode="numeric" placeholder="0" aria-label="Duração, horas"><span class="un">h</span><input id="fm" type="number" min="0" max="999" inputmode="numeric" placeholder="0" aria-label="Duração, minutos"><span class="un">min</span></div>
+<label class="linha" data-so="livro"><span>Páginas</span><input id="fpag" type="number" min="0" max="99999" inputmode="numeric" placeholder="0"></label>
+<div class="linha" data-so="livro"><span>Tempo no Kavita</span><input id="fkh" type="number" min="0" max="9999" inputmode="numeric" placeholder="0" aria-label="Kavita, horas"><span class="un">h</span><input id="fkm" type="number" min="0" max="999" inputmode="numeric" placeholder="0" aria-label="Kavita, minutos"><span class="un">min</span></div></div>
+<div><h3 style="margin:0 0 .5rem .2rem">Tamanho</h3><div id="ftam" class="cheio" aria-label="Tamanho"></div><p class="dica linhas-dica" id="dica"></p></div>
+<div class="grupo"><label class="solto"><span>Observações</span><textarea id="fnot" maxlength="2000"></textarea></label></div>
+</div></form></dialog>
+
+<dialog id="df" class="folha-tela modal ancoravel" aria-labelledby="dfh"><div class="folha" tabindex="-1" autofocus><div class="pega"><i></i></div><div class="cab"><button type="button" class="txt leve" id="limpar">Limpar</button><h2 id="dfh">Filtrar</h2><button type="button" class="txt" data-fecha id="fok">Pronto</button></div><div class="corpo pilha"><div class="grupo">
+<div class="linha"><span id="l1">Status</span><span class="sel"><select id="fs" aria-labelledby="l1"></select></span></div>
+<div class="linha"><span id="l2">Plataforma</span><span class="sel"><select id="fp" aria-labelledby="l2"></select></span></div>
+<div class="linha"><span id="l3">Nota</span><span class="sel"><select id="fn" aria-labelledby="l3"><option value="">Qualquer nota</option><option value="com">Com nota</option><option value="sem">Sem nota</option><option value="10">Só nota 10</option><option value="9">9 ou mais</option><option value="8">8 ou mais</option><option value="7">7 ou mais</option><option value="6">6 ou mais</option><option value="5-">5 ou menos</option></select></span></div>
+<div class="linha"><span id="l4">Ano</span><span class="sel"><select id="fa" aria-labelledby="l4"></select></span></div>
+<div class="linha"><span id="l5">Experiência</span><span class="sel"><select id="fr" aria-labelledby="l5"><option value="">Nova ou repetida</option><option value="n">Experiência nova</option><option value="r">Já consumi antes</option></select></span></div>
+</div><p class="dica" id="dfn" aria-live="polite"></p></div></div></dialog>
+
+<dialog id="do" class="folha-tela modal ancoravel" aria-labelledby="doh"><div class="folha" tabindex="-1" autofocus><div class="pega"><i></i></div><div class="cab"><h2 id="doh">Ordenar por</h2><button type="button" class="txt" data-fecha>Pronto</button></div><div class="corpo pilha"><div id="fd" class="cheio" aria-label="Sentido"></div><div class="grupo" id="fo" role="radiogroup" aria-labelledby="doh"></div></div></div></dialog>
+
+<dialog id="dp" class="folha-tela modal" aria-labelledby="dph"><div class="folha" tabindex="-1" autofocus><div class="pega"><i></i></div><div class="cab"><h2 id="dph">Plataformas</h2><button type="button" class="txt" data-fecha>Pronto</button></div><div class="corpo pilha">
+<form id="dpf" class="grupo" autocomplete="off"><div class="linha"><input id="dpn" maxlength="60" placeholder="Nova plataforma" aria-label="Nova plataforma" style="flex:1;text-align:left"><button class="txt" id="dpa" disabled>Adicionar</button></div></form>
+<p class="err" id="dpe" role="alert"></p><div class="grupo" id="dpl"></div><p class="dica">Só dá para apagar uma plataforma que nenhum registro usa.</p></div></div></dialog>
+
+<dialog id="dn" class="folha-tela modal" aria-labelledby="dnh"><form id="dnf" class="folha" tabindex="-1" autocomplete="off"><div class="pega"><i></i></div><div class="cab"><button type="button" class="txt leve" data-fecha>Cancelar</button><h2 id="dnh">Renomear</h2><button class="txt">Salvar</button></div><div class="corpo pilha"><div class="grupo"><label class="solto"><span>Nome da plataforma</span><input id="dnn" maxlength="60" autofocus></label></div><p class="err" id="dne" role="alert"></p></div></form></dialog>
+
+<dialog id="dr" class="folha-tela modal" aria-labelledby="drh"><div class="folha" tabindex="-1" autofocus><div class="pega"><i></i></div><div class="cab"><h2 id="drh">Régua de tamanhos</h2><button type="button" class="txt" data-fecha>Pronto</button></div><div class="corpo pilha"><p class="dica">O limite fica na faixa de baixo: 1h exata é XP. Em livro vale o Kavita e, sem ele, as páginas. Podcast tem tamanho escolhido à mão.</p><div class="regua pilha" id="drt"></div></div></div></dialog>
+
+<dialog id="dx" class="folha-tela modal" aria-labelledby="dxh"><div class="folha" tabindex="-1" autofocus><div class="pega"><i></i></div><div class="cab"><button type="button" class="txt leve" id="esvaziar">Esvaziar</button><h2 id="dxh">Lixeira</h2><button type="button" class="txt" data-fecha>Pronto</button></div><div class="corpo pilha"><p class="dica" id="dxd"></p><div class="grupo" id="dxl"></div></div></div></dialog>
+
+<dialog id="dc" class="folha-tela modal" aria-labelledby="dch"><div class="folha" tabindex="-1" autofocus><div class="pega"><i></i></div><div class="corpo pilha" style="padding-top:.6rem"><div><h2 id="dch"></h2><p class="mu" id="dct" style="margin-top:.4rem"></p></div><div class="botoes"><button type="button" class="bt" id="dcn"></button><button type="button" class="bt perigo" id="dcs"></button></div></div></div></dialog>
+
+<div id="avisos" popover="manual" role="status" aria-live="polite"></div>
+<noscript>O Mídias precisa de JavaScript.</noscript>
+<script>
+@@CODIGO@@
+</script>
+</body>
+</html>

@@ -706,6 +706,11 @@ def checa_instalado(est, porta, nome, antes=None):
     confere(le_texto(DIR + "/.versao") == V + "\n", "%s: .versao" % nome)
     confere(not os.path.exists(DIR + "/.dockerignore") and not os.path.exists(DIR + "/data"), "%s: sobrou .dockerignore ou data/ na pasta do programa" % nome)
     confere(os.path.isdir(DADOS + "/fotos") and os.path.isdir(DADOS + "/backups") and os.path.exists(DADOS + "/midias.db"), "%s: faltam banco/pastas em %s" % (nome, DADOS))
+    cx = sqlite3.connect(DADOS + "/midias.db")
+    if cx.execute("SELECT count(*) FROM sqlite_master WHERE name = 'lixeira'").fetchone()[0]:
+        n = cx.execute("SELECT count(*) FROM lixeira").fetchone()[0]
+        confere(n == 0 and os.listdir(DADOS + "/lixeira") == [], "%s: o registro de teste ficou na lixeira (%d)" % (nome, n))
+    cx.close()
     confere("build -t %s " % TAG in est["calls"] and "compose up -d" in est["calls"], "%s: chamadas ao docker: %r" % (nome, est["calls"]))
     confere_no_ar(est, nome, TAG, porta)
     # o registro de teste e a foto de teste foram apagados de verdade; o que ja existia ficou igual

@@ -130,7 +130,7 @@ def valida(bloco):
     try:
         import build_html
         if build_html.construir() != open(os.path.join(AQUI, "index.html"), encoding="utf-8").read():
-            erros.append("index.html esta desatualizado em relacao ao index.src.html (rode build_html.py)")
+            erros.append("index.html esta desatualizado em relacao a pasta pagina (rode build_html.py)")
     except ImportError:
         pass
     return erros

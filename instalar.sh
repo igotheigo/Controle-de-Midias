@@ -196,7 +196,7 @@ verifica() {
   fi
   CF=$(cod "http://$IP:$PORTA/foto/$FN")
   if [ "$CF" = "200" ]; then :; else falha "nao leu a foto de teste de volta (codigo $CF)"; fi
-  CD=$(cod -X DELETE "http://$IP:$PORTA/api/midias/$ID")
+  CD=$(cod -X DELETE "http://$IP:$PORTA/api/midias/$ID?definitivo=1")
   CG=$(cod "http://$IP:$PORTA/foto/$FN")
   if [ "$CD" = "200" ] && [ "$CG" = "404" ]; then :; else falha "nao apagou o registro de teste (apagar=$CD, foto=$CG)"; fi
   N2=$(contagem)

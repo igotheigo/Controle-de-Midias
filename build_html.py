@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Gera index.html (o que vai para a VM) a partir de index.src.html.
+"""Gera index.html (o que vai para a VM) a partir da pasta pagina/: index.html + estilo.css + js/*.js, na ordem dos numeros.
 
-Nao ha mais minificacao: o pacote nao tem limite de tamanho, entao o index.html e o fonte legivel, so com
-o fim de linha normalizado (LF) e a marca final garantida. Uso: python3 build_html.py [--check]
+Tudo num arquivo so para o pacote e o instalador continuarem simples. Uso: python3 build_html.py [--check]
 (--check: so confere se index.html esta em dia)
 """
+import glob
 import os
 import sys
 
@@ -12,10 +12,17 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 MARCA = "<!-- FIM-DO-HTML-MIDIAS -->"
 
 
+def le(*p):
+    with open(os.path.join(AQUI, "pagina", *p), encoding="utf-8", newline="") as f:
+        return f.read().replace("\r\n", "\n").rstrip()
+
+
 def construir():
-    with open(os.path.join(AQUI, "index.src.html"), encoding="utf-8", newline="") as f:
-        s = f.read().replace("\r\n", "\n")
-    s = s.replace(MARCA, "").rstrip()
+    js = [os.path.basename(x) for x in sorted(glob.glob(os.path.join(AQUI, "pagina", "js", "*.js")))]
+    codigo = "\n".join(le("js", n) for n in js)
+    if "</script" in codigo or "</style" in le("estilo.css"):
+        raise SystemExit("ERRO: ha um fechamento de script ou style dentro do codigo")
+    s = le("index.html").replace("@@ESTILO@@", le("estilo.css")).replace("@@CODIGO@@", codigo)
     return s + "\n" + MARCA + "\n"
 
 

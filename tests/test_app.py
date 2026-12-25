@@ -527,7 +527,7 @@ def t_migracao(porta):
         finally:
             srv.stop()
         c = sqlite3.connect(os.path.join(data, "midias.db"))
-        confere(c.execute("PRAGMA user_version").fetchone()[0] == 3 and c.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "migracao: user_version/integridade")
+        confere(c.execute("PRAGMA user_version").fetchone()[0] == 4 and c.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "migracao: user_version/integridade")
         c.close()
     # banco que ja e novo e tem plataforma com grafias diferentes e um item sem cadastro: o cadastro e refeito sem apagar nada
     c = sqlite3.connect(os.path.join(data, "midias.db"))
@@ -576,7 +576,7 @@ def t_migracao_v3(porta):
         finally:
             srv.stop()
         c = sqlite3.connect(os.path.join(data, "midias.db"))
-        confere(c.execute("PRAGMA user_version").fetchone()[0] == 3 and c.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "migracao v3: user_version/integridade")
+        confere(c.execute("PRAGMA user_version").fetchone()[0] == 4 and c.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "migracao v3: user_version/integridade")
         confere([r[0] for r in c.execute("SELECT nota FROM midias ORDER BY id")] == [10, None, None], "migracao v3: a nota gravada sobrevive ao reinicio")
         confere([r[0] for r in c.execute("SELECT revisto FROM midias ORDER BY id")] == [1, 0, 0], "migracao v3: o revisto gravado sobrevive ao reinicio")
         c.close()
@@ -719,6 +719,134 @@ def t_backup_poda():
         s.stop()
 
 
+def t_lixeira(s, img):
+    """Apagar manda para a lixeira; restaurar devolve igual; apagar de vez some com registro e foto."""
+    fotos, lixo = os.path.join(s.data, "fotos"), os.path.join(s.data, "lixeira")
+    lista = lambda: s.req("GET", "/api/midias")[1]["itens"]
+    itens = lambda: s.req("GET", "/api/lixeira")[1]["itens"]
+    s.req("DELETE", "/api/lixeira")
+    st, r, _ = s.req("GET", "/api/lixeira")
+    confere(st == 200 and r == {"itens": [], "dias": 30}, "lixeira vazia: %s %s" % (st, r))
+    s.req("POST", "/api/plataformas", {"nome": "LixoPlat"})
+    cheio = base(tipo="serie", titulo="Vai e volta", temporada=3, ano=2001, criador="Fulana", plataforma="LixoPlat", inicio="2026-01-02",
+                 fim="2026-02-03", minutos=500, nota=9, revisto=1, notas="linha 1\nlinha 2", tamanho="P")
+    a = s.req("POST", "/api/midias", cheio)[1]
+    a = s.req("POST", "/api/midias/%d/foto" % a["id"], img["png"], ctype="image/png")[1]
+    b = s.req("POST", "/api/midias", base(titulo="Fica"))[1]
+    n = len(lista())
+    st, r, _ = s.req("DELETE", "/api/midias/%d" % a["id"])
+    confere(st == 200 and r == {"ok": True} and len(lista()) == n - 1 and a["id"] not in [i["id"] for i in lista()], "apagar tira da lista")
+    confere(s.req("GET", "/foto/" + a["foto"])[0] == 404 and not os.path.exists(os.path.join(fotos, a["foto"])), "foto sai do endereco normal")
+    l = itens()
+    confere(len(l) == 1 and {k: v for k, v in l[0].items() if k != "excluido"} == a and l[0]["excluido"][:4].isdigit(), "a lixeira guarda tudo igual: %s" % l)
+    st, f, h = s.req("GET", "/lixeira/" + a["foto"], bruto=True)
+    confere(st == 200 and f == img["png"] and h["Content-Type"] == "image/png", "a lixeira mostra a foto")
+    confere("Vai e volta" not in s.req("GET", "/api/export.csv", bruto=True)[1].decode("utf-8"), "a planilha nao traz o que esta na lixeira")
+    confere([p["usos"] for p in s.req("GET", "/api/plataformas")[1]["plataformas"] if p["nome"] == "LixoPlat"] == [0], "a lixeira nao conta como uso")
+    import zipfile
+    z = zipfile.ZipFile(io.BytesIO(s.req("GET", "/api/backup.zip", bruto=True)[1]))
+    confere(z.read("lixeira/" + a["foto"]) == img["png"], "o backup leva a foto da lixeira")
+    confere(s.req("DELETE", "/api/midias/%d" % a["id"])[0] == 404 and s.req("PUT", "/api/midias/%d" % a["id"], cheio)[0] == 404 and len(itens()) == 1, "o que esta na lixeira nao pode ser editado")
+    # renomear a plataforma vale para a lixeira; restaurar devolve o mesmo registro
+    pid = [p["id"] for p in s.req("GET", "/api/plataformas")[1]["plataformas"] if p["nome"] == "LixoPlat"][0]
+    s.req("PUT", "/api/plataformas/%d" % pid, {"nome": "LixoPlat 2"})
+    confere(itens()[0]["plataforma"] == "LixoPlat 2", "renomear a plataforma vale na lixeira")
+    confere(s.req("POST", "/api/lixeira/%d/restaurar" % a["id"], b"{}", ctype="text/plain")[0] == 415 and len(itens()) == 1, "restaurar exige json")
+    st, r, _ = s.req("POST", "/api/lixeira/%d/restaurar" % a["id"], {})
+    confere(st == 200 and r == dict(a, plataforma="LixoPlat 2") and itens() == [] and len(lista()) == n, "restaurar devolve igual: %s %s" % (st, r))
+    confere(s.req("GET", "/foto/" + a["foto"], bruto=True)[1] == img["png"] and os.listdir(lixo) == [], "a foto volta para o lugar")
+    st, r, _ = s.req("POST", "/api/lixeira/%d/restaurar" % a["id"], {})
+    confere(st == 404 and "lixeira" in r["erro"], "restaurar duas vezes: %s" % st)
+    # a plataforma foi apagada enquanto o item estava na lixeira: volta junto. Se voltou com outra grafia, vale a de agora
+    s.req("DELETE", "/api/midias/%d" % a["id"])
+    confere(s.req("DELETE", "/api/plataformas/%d" % pid)[0] == 200, "da para apagar plataforma que so a lixeira usa")
+    s.req("POST", "/api/lixeira/%d/restaurar" % a["id"], {})
+    confere("LixoPlat 2" in [p["nome"] for p in s.req("GET", "/api/plataformas")[1]["plataformas"]], "a plataforma volta junto com o item")
+    s.req("DELETE", "/api/midias/%d" % a["id"])
+    pid = [p["id"] for p in s.req("GET", "/api/plataformas")[1]["plataformas"] if p["nome"] == "LixoPlat 2"][0]
+    s.req("DELETE", "/api/plataformas/%d" % pid)
+    s.req("POST", "/api/plataformas", {"nome": "LIXOPLAT 2"})
+    r = s.req("POST", "/api/lixeira/%d/restaurar" % a["id"], {})[1]
+    confere(r["plataforma"] == "LIXOPLAT 2", "restaurar usa a grafia cadastrada: %s" % r)
+    # numero de item apagado nao e reaproveitado
+    s.req("DELETE", "/api/midias/%d" % a["id"])
+    c = s.req("POST", "/api/midias", base(titulo="Novo"))[1]
+    confere(c["id"] > max(a["id"], b["id"]), "o numero do item na lixeira nao e reaproveitado")
+    # ordem (o ultimo excluido primeiro), apagar um de vez, esvaziar
+    s.req("DELETE", "/api/midias/%d" % b["id"])
+    s.req("DELETE", "/api/midias/%d" % c["id"])
+    confere([i["id"] for i in itens()][0] == c["id"] and len(itens()) == 3, "o ultimo excluido vem primeiro: %s" % [i["id"] for i in itens()])
+    st, r, _ = s.req("DELETE", "/api/lixeira/%d" % a["id"])
+    confere(st == 200 and r == {"apagados": 1} and [i["id"] for i in itens()] == [c["id"], b["id"]] and os.listdir(lixo) == [], "apagar um de vez: %s %s" % (st, r))
+    confere(s.req("DELETE", "/api/lixeira/%d" % a["id"])[0] == 404, "apagar de vez duas vezes")
+    st, r, _ = s.req("DELETE", "/api/lixeira")
+    confere(st == 200 and r == {"apagados": 2} and itens() == [], "esvaziar: %s %s" % (st, r))
+    # apagar direto, sem passar pela lixeira (o instalador usa)
+    d = s.req("POST", "/api/midias", base(titulo="Direto"))[1]
+    d = s.req("POST", "/api/midias/%d/foto" % d["id"], img["jpg"], ctype="image/jpeg")[1]
+    st, _, _ = s.req("DELETE", "/api/midias/%d?definitivo=1" % d["id"])
+    confere(st == 200 and itens() == [] and s.req("GET", "/foto/" + d["foto"])[0] == 404 and s.req("GET", "/lixeira/" + d["foto"])[0] == 404
+            and d["foto"] not in os.listdir(fotos), "definitivo=1 nao passa pela lixeira")
+    for i in s.req("GET", "/api/plataformas")[1]["plataformas"]:
+        if i["nome"].upper().startswith("LIXOPLAT"):
+            s.req("DELETE", "/api/plataformas/%d" % i["id"])
+
+
+def t_lixeira_partida(porta, img):
+    """Na partida: sai de vez o que passou de 30 dias, e foto que ficou na pasta errada (queda de energia no meio) volta ao lugar."""
+    data = tempfile.mkdtemp(prefix="midias-lixo-")
+    s = Srv(data, porta).start()
+    ids = {}
+    for nome in ("velho", "novo", "cortado", "voltando"):
+        a = s.req("POST", "/api/midias", base(titulo=nome))[1]
+        ids[nome] = s.req("POST", "/api/midias/%d/foto" % a["id"], img["jpg"], ctype="image/jpeg")[1]
+    for nome in ("velho", "novo", "cortado"):
+        s.req("DELETE", "/api/midias/%d" % ids[nome]["id"])
+    s.stop()
+    c = sqlite3.connect(os.path.join(data, "midias.db"))
+    dia = lambda n: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - n * 86400))
+    c.execute("UPDATE lixeira SET excluido = ? WHERE id = ?", (dia(30.1), ids["velho"]["id"]))
+    c.execute("UPDATE lixeira SET excluido = ? WHERE id = ?", (dia(29.9), ids["novo"]["id"]))
+    c.commit()
+    c.close()
+    j = os.path.join
+    os.rename(j(data, "lixeira", ids["cortado"]["foto"]), j(data, "fotos", ids["cortado"]["foto"]))
+    os.rename(j(data, "fotos", ids["voltando"]["foto"]), j(data, "lixeira", ids["voltando"]["foto"]))
+    s = Srv(data, porta).start()
+    try:
+        for _ in range(60):
+            if ids["voltando"]["foto"] in os.listdir(j(data, "fotos")) and ids["cortado"]["foto"] in os.listdir(j(data, "lixeira")):
+                break
+            time.sleep(0.05)
+        l = sorted(i["titulo"] for i in s.req("GET", "/api/lixeira")[1]["itens"])
+        confere(l == ["cortado", "novo"], "sai so o que passou de 30 dias: %s" % l)
+        confere(sorted(os.listdir(j(data, "lixeira"))) == sorted([ids["cortado"]["foto"], ids["novo"]["foto"]]), "fotos da lixeira: %s" % os.listdir(j(data, "lixeira")))
+        confere(os.listdir(j(data, "fotos")) == [ids["voltando"]["foto"]], "foto que estava voltando: %s" % os.listdir(j(data, "fotos")))
+        # foto sumida nao impede restaurar
+        os.remove(j(data, "lixeira", ids["novo"]["foto"]))
+        confere(s.req("POST", "/api/lixeira/%d/restaurar" % ids["novo"]["id"], {})[0] == 200, "restaurar sem o arquivo da foto")
+    finally:
+        s.stop()
+
+
+def t_app_celular(s):
+    st, m, h = s.req("GET", "/manifest.webmanifest")
+    confere(st == 200 and h["Content-Type"].startswith("application/manifest+json") and m["name"] == "Mídias" and m["display"] == "standalone", "manifesto: %s" % st)
+    vistos = {(i["sizes"], i.get("purpose")) for i in m["icons"]}
+    confere({("192x192", None), ("512x512", None), ("512x512", "maskable")} <= vistos, "tamanhos dos icones: %s" % vistos)
+    for i in m["icons"]:
+        st, b, h = s.req("GET", i["src"], bruto=True)
+        lado = [int.from_bytes(b[p:p + 4], "big") for p in (16, 20)]
+        confere(st == 200 and h["Content-Type"] == "image/png" and b[:8] == b"\x89PNG\r\n\x1a\n" and "%dx%d" % tuple(lado) == i["sizes"], "icone %s: %s %s" % (i["src"], st, lado))
+    st, b, h = s.req("GET", "/icones/icone.svg", bruto=True)
+    confere(st == 200 and h["Content-Type"] == "image/svg+xml" and b.startswith(b"<svg"), "icone svg")
+    confere(s.req("GET", "/icones/apple-180.png", bruto=True)[0] == 200 and s.req("GET", "/icones/x.png")[0] == 404, "icone da Apple e icone que nao existe")
+    st, b, h = s.req("GET", "/sw.js", bruto=True)
+    confere(st == 200 and h["Content-Type"].startswith("text/javascript") and h["Cache-Control"] == "no-cache" and b"/api/" not in b and b"/foto" not in b, "sw.js: %s" % st)
+    pag = s.req("GET", "/", bruto=True)[1].decode("utf-8")
+    confere('rel="manifest" href="/manifest.webmanifest"' in pag and "/icones/apple-180.png" in pag, "a pagina aponta para o manifesto e os icones")
+
+
 def main():
     img = imagens()
     data = tempfile.mkdtemp(prefix="midias-data-")
@@ -728,7 +856,8 @@ def main():
                          ("crud", lambda: t_crud(s)), ("ano", lambda: t_ano(s)), ("nota", lambda: t_nota(s)), ("revisto", lambda: t_revisto(s)), ("plataformas", lambda: t_plataformas(s)),
                          ("migracao", lambda: t_migracao(PORTA + 3)), ("migracao-v3", lambda: t_migracao_v3(PORTA + 3)), ("fotos", lambda: t_fotos(s, img)), ("csv", lambda: t_csv(s)),
                          ("concorrencia", lambda: t_concorrencia(s, img)), ("backup", lambda: t_backup(s, img)),
-                         ("backup-poda", t_backup_poda)):
+                         ("backup-poda", t_backup_poda), ("lixeira", lambda: t_lixeira(s, img)),
+                         ("lixeira-partida", lambda: t_lixeira_partida(PORTA + 3, img)), ("app-celular", lambda: t_app_celular(s))):
             antes = len(falhas)
             fn()
             print("%-14s %s" % (nome, "ok" if len(falhas) == antes else "FALHOU"), flush=True)

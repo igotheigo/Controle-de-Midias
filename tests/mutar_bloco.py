@@ -117,7 +117,8 @@ M = [
     ("apagar nao conferido", I, 'if [ "$CD" = "200" ] && [ "$CG" = "404" ]; then :; else', 'if true; then :; else', "apagar-falha"),
     ("so confere o codigo do apagar", I, ' && [ "$CG" = "404" ]', '', "foto-fica-apos-apagar"),
     ("so confere a foto depois de apagar", I, 'if [ "$CD" = "200" ] && [ "$CG"', 'if true && [ "$CG"', "apagar-falha"),
-    ("registro de teste nunca e apagado", I, 'CD=$(cod -X DELETE "http://$IP:$PORTA/api/midias/$ID")', 'CD=200', "ok-colado-LF"),
+    ("registro de teste nunca e apagado", I, 'CD=$(cod -X DELETE "http://$IP:$PORTA/api/midias/$ID?definitivo=1")', 'CD=200', "ok-colado-LF"),
+    ("registro de teste vai para a lixeira", I, '/api/midias/$ID?definitivo=1"', '/api/midias/$ID"', "ok-colado-LF"),
     ("sobra de registro nao conferida", I, 'if [ "$N2" = "$N1" ]; then :; else falha', 'if true; then :; else falha', "sobrou-registro"),
     # ---- mensagens finais
     ("PRONTO mudou", I, 'echo "PRONTO - Midias no ar', 'echo "OK - Midias no ar', "ok-colado-LF"),

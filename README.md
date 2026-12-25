@@ -13,7 +13,8 @@ fixo, confere o sha256 e roda o `instalar.sh` (instala, atualiza ou migra, com c
 
 ## Arquivos
 
-- `app.py`, `index.src.html` -> `index.html` (build_html.py), `Dockerfile`, `instalar.sh`: o programa.
+- `app.py`, `pagina/` -> `index.html` (build_html.py), `Dockerfile`, `instalar.sh`: o programa.
+- `APPLE.md`: o padrao visual. `CLAUDE.md`: as regras do projeto. `icones/gerar.py`: icones do app no celular.
 - `make_block.py`: `pacote` gera `pacote/midias.tar.xz`; `bloco COMMIT` gera o bloco apontando para esse commit.
 - `tests/`: servidor, pagina (Chrome sem tela), bloco colado em terminal simulado e testes de mutacao.
 
