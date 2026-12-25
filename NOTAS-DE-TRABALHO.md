@@ -40,7 +40,8 @@ Resolvido (17/12): a "segunda coisa" do pedido de 14/12 foi descartada pelo Igor
   Igor colou na VM: "ATUALIZADO - Midias na versao ac7a5970", 5 registros antes e depois. FUNCIONOU.
 
 ## Em andamento agora
-- v8: ver o fim do log do git para saber se o bloco ja foi entregue.
+- v8: pacote no commit a92e66e (sha256 0b009d60...), bloco ENTREGUE ao Igor em 25/12; falta ele contar o que apareceu. Testes: servidor, pagina, bloco (114 cenarios), mutacao do servidor (139) e do bloco (139), todas pegas; dados da v7 abertos na v8 e de volta na v7. NAO testado: docker de verdade e o celular dele (Moto G56, navegador Hermit).
+- App no celular precisa do https (bloco https/https-servicos-bloco.txt do Projeto, porta do servico com um 2 na frente); sem ele so cria atalho.
 - Proximo: importar CSV (com previa e confirmacao), depois o nivel 3 (generos/etiquetas, varias passagens, meta anual, edicao em lote).
 - Fonte da verdade = este repositorio. As copias do codigo no Projeto SERVIDOR (pasta midias/) sao antigas; la so as NOTAS e o bloco ficam em dia.
 
